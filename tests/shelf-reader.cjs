@@ -21,7 +21,7 @@ module.exports = async function ({ test, app, settle }) {
       await settle(w);
 
       const shortcuts = all('.workspace-shortcuts button');
-      assert.deepEqual(shortcuts.map(b => b.dataset.act), ['create', 'import', 'read'], '阅读是快捷栏第三位');
+      assert.deepEqual(shortcuts.map(b => b.dataset.act), ['create', 'import', 'read', 'projects'], '快捷区按两行排列');
       assert.equal(shortcuts[2].querySelector('strong').textContent, '阅读');
       assert.equal(shortcuts[2].querySelector('small').textContent, '打开阅读器');
 

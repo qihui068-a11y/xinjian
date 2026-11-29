@@ -7,7 +7,7 @@ VIEWS.reader = function (el, params) {
   var preferences = Books.settings();
   var book, index = 0, loadId = 0, disposed = false, ready = false;
   var saveTimer, urls = [], motion = null, gesture = null, layoutPosition = null;
-  var chromeHidden = false, heldPosition = null, stablePosition = null, dimensions = '';
+  var chromeHidden = false, stablePosition = null, dimensions = '', pageCount = 1, pageWidth = 0;
   var activeSheet, searchId = 0, searchResults, activeResult = -1, activeHit, query = '';
   var fontName = '', readStart = 0, readTimer, autoFrame, autoLast, autoRemainder = 0;
   var selectionPin, selectionFrame, deferredTurn, nativePreferences, settingsTimer;
@@ -19,7 +19,8 @@ VIEWS.reader = function (el, params) {
       '<button type="button" class="t-text" data-act="settings">设置</button>' +
       '<button type="button" class="icon-btn" data-act="more" aria-label="阅读操作">' + svg('more') + '</button></header>' +
     '<div class="scroll reader-scroll" tabindex="0" aria-label="正文" aria-keyshortcuts="Enter">' +
-      '<div class="reader-frame"><p class="reader-status" role="status"></p><article class="reader-content"></article></div></div>' +
+      '<div class="reader-frame"><p class="reader-status" role="status"></p><article class="reader-content"></article></div>' +
+      '<div class="reader-page-end" aria-hidden="true"></div></div>' +
     '<div class="reader-selection" hidden role="toolbar" aria-label="所选文字">' +
       '<button type="button" data-act="copyText">复制</button><button type="button" data-act="underline">划线</button>' +
       '<button type="button" data-act="addNote">添加笔记</button><button type="button" data-act="excerpt">摘录</button></div>' +
@@ -33,6 +34,7 @@ VIEWS.reader = function (el, params) {
   var bar = el.querySelector('.reader-bar');
   var title = el.querySelector('.t-title'), author = el.querySelector('.reader-book-title small');
   var scroll = el.querySelector('.reader-scroll'), frame = el.querySelector('.reader-frame');
+  var pageEnd = el.querySelector('.reader-page-end');
   var status = el.querySelector('.reader-status'), content = el.querySelector('.reader-content');
   var controls = el.querySelector('.reader-controls'), progress = controls.querySelector('progress');
   var positionLabel = controls.querySelector('span');
@@ -40,6 +42,11 @@ VIEWS.reader = function (el, params) {
   var previous = controls.querySelector('[data-act=previous]'), next = controls.querySelector('[data-act=next]');
   var observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateLayout) : null;
   if (observer) { observer.observe(scroll); observer.observe(frame); }
+  content.addEventListener('load', function (event) {
+    if (event.target.tagName !== 'IMG' || !ready) return;
+    if (!layoutPosition && stablePosition) layoutPosition = stablePosition;
+    updateLayout();
+  }, true);
 
   function applyPreferences() {
     el.dataset.readerTheme = preferences.theme;
@@ -58,36 +65,46 @@ VIEWS.reader = function (el, params) {
   }
 
   function maxScroll() { return Math.max(0, scroll.scrollHeight - scroll.clientHeight); }
-  function pageStep() { return Math.max(48, scroll.clientHeight - 32); }
-  function ratio() { return maxScroll() ? Math.max(0, Math.min(1, scroll.scrollTop / maxScroll())) : 0; }
+  function paged() { return preferences.mode === 'page'; }
+  function currentPage() { return Math.max(0, Math.min(pageCount - 1, Math.round(scroll.scrollLeft / (pageWidth || 1)))); }
+  function showPage(page) { scroll.scrollLeft = Math.max(0, Math.min(pageCount - 1, page)) * pageWidth; }
+  function ratio() {
+    if (paged()) return pageCount > 1 ? currentPage() / (pageCount - 1) : 0;
+    return maxScroll() ? Math.max(0, Math.min(1, scroll.scrollTop / maxScroll())) : 0;
+  }
   function position() {
-    if (heldPosition) return heldPosition.pin;
     if (layoutPosition) return layoutPosition;
     return currentPosition();
   }
 
   function currentPosition() {
-    return { index: index, fraction: ratio(), textOffset: ReaderTools.visible(content, scroll) };
+    var pin = { index: index, fraction: ratio(), textOffset: ReaderTools.visible(content, scroll, pageWidth) };
+    if (format === 'epub' && paged()) {
+      var viewport = scroll.getBoundingClientRect();
+      var imageIndex = Array.from(content.querySelectorAll('img')).findIndex(function (image) {
+        var rect = image.getBoundingClientRect();
+        return rect.left < viewport.right && rect.right > viewport.left && rect.height > viewport.height * .65;
+      });
+      if (imageIndex >= 0) pin.imageIndex = imageIndex;
+    }
+    return pin;
   }
 
   function updateControls() {
     if (!book || !ready) return;
-    var pages = preferences.mode === 'page', count = book.sections.length;
+    var pages = paged(), count = book.sections.length;
     var fraction = ratio();
-    var overall = Math.round((index + (index === count - 1 && !maxScroll() ? 1 : fraction)) / count * 100);
+    var fits = pages ? pageCount === 1 : !maxScroll();
+    var overall = Math.round((index + (index === count - 1 && fits ? 1 : fraction)) / count * 100);
     var unit = format === 'epub' ? '章' : '段';
     var label = (index + 1) + ' / ' + count + ' ' + unit;
-    if (pages) {
-      var maxPage = Math.ceil(maxScroll() / pageStep()) + 1;
-      var page = fraction >= .999 ? maxPage : Math.floor(scroll.scrollTop / pageStep()) + 1;
-      label += ' · ' + page + ' / ' + maxPage + ' 页';
-    }
+    if (pages) label += ' · ' + (currentPage() + 1) + ' / ' + pageCount + ' 页';
     positionLabel.textContent = label + ' · ' + overall + '%';
     progress.value = overall;
     previous.textContent = pages ? '上一页' : '上一' + unit;
     next.textContent = pages ? '下一页' : '下一' + unit;
-    previous.disabled = index === 0 && (!pages || scroll.scrollTop < 1);
-    next.disabled = index === count - 1 && (!pages || maxScroll() - scroll.scrollTop < 1);
+    previous.disabled = index === 0 && (!pages || currentPage() === 0);
+    next.disabled = index === count - 1 && (!pages || currentPage() === pageCount - 1);
   }
 
   function persist() {
@@ -95,39 +112,66 @@ VIEWS.reader = function (el, params) {
     if (!book || !ready) return;
     var pin = position();
     var section = book.sections[index];
-    var fits = heldPosition ? heldPosition.fits : !maxScroll();
+    var fits = paged() ? pageCount === 1 : !maxScroll();
     var percent = (index + (index === book.sections.length - 1 && fits ? 1 : pin.fraction)) / book.sections.length;
     Books.save(name, {
       index: index, fraction: pin.fraction, anchor: pin.anchor || '', path: section.path || '',
       mode: preferences.mode, percent: Math.round(percent * 100), openedAt: Date.now(),
-      textOffset: pin.textOffset, encoding: encoding
+      textOffset: pin.textOffset, imageIndex: pin.imageIndex, encoding: encoding
     });
   }
 
   function moveTo(pin) {
-    var fraction = Number(pin.fraction);
-    var value = maxScroll() * (Number.isFinite(fraction) ? Math.max(0, Math.min(fraction, 1)) : 0);
+    var fraction = Math.max(0, Math.min(Number(pin.fraction) || 0, 1));
+    var rect;
     if (pin.anchor) {
       var marker = Array.from(content.querySelectorAll('[data-book-anchor]')).find(function (node) {
         return node.dataset.bookAnchor === pin.anchor;
       });
-      if (marker) value = scroll.scrollTop + marker.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+      if (marker) rect = marker.getBoundingClientRect();
     }
     if (Number.isFinite(pin.textOffset) && pin.textOffset >= 0) {
       var location = ReaderTools.range(content, pin.textOffset, pin.textOffset + 1);
-      var rect = location && location.getBoundingClientRect();
-      if (rect && rect.height) {
-        value = pin.textOffset === 0 ? 0 : scroll.scrollTop + rect.top - scroll.getBoundingClientRect().top - 1;
-      }
+      var located = location && location.getClientRects()[0];
+      if (located && located.height) rect = located;
     }
+    if (Number.isInteger(pin.imageIndex)) {
+      var image = content.querySelectorAll('img')[pin.imageIndex];
+      if (image && image.naturalHeight) rect = image.getBoundingClientRect();
+    }
+    var area = scroll.getBoundingClientRect();
+    if (paged()) {
+      scroll.scrollTop = 0;
+      showPage(rect ? Math.floor((scroll.scrollLeft + rect.left - area.left + .5) / pageWidth) :
+        Math.round((pageCount - 1) * fraction));
+      return;
+    }
+    scroll.scrollLeft = 0;
+    var value = rect ? (pin.textOffset === 0 ? 0 : scroll.scrollTop + rect.top - area.top - 1) : maxScroll() * fraction;
     scroll.scrollTop = Math.max(0, Math.min(value, maxScroll()));
+  }
+
+  // The browser fragments the chapter at line boxes. Each horizontal offset selects one
+  // full column, including the last column when it is narrower than the viewport.
+  function paginate() {
+    if (!paged()) { pageWidth = 0; pageCount = 1; return; }
+    pageWidth = scroll.clientWidth || 1;
+    var gap = Math.max(0, pageWidth - content.clientWidth);
+    var padding = getComputedStyle(frame);
+    var innerHeight = scroll.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+    var height = Math.max(1, Math.floor(innerHeight));
+    content.style.setProperty('--reader-column-gap', gap + 'px');
+    content.style.setProperty('--reader-column-height', height + 'px');
+    pageCount = Math.max(1, Math.ceil((content.scrollWidth + gap - 1) / pageWidth));
+    pageEnd.style.left = pageCount * pageWidth - 1 + 'px';
   }
 
   function updateLayout() {
     if (!ready || disposed) return;
     var size = scroll.clientWidth + ':' + scroll.clientHeight;
-    if (!layoutPosition && !heldPosition && dimensions && dimensions !== size && stablePosition) layoutPosition = stablePosition;
+    if (!layoutPosition && dimensions && dimensions !== size && stablePosition) layoutPosition = stablePosition;
     dimensions = size;
+    paginate();
     if (layoutPosition) moveTo(layoutPosition);
     updateControls();
   }
@@ -171,9 +215,9 @@ VIEWS.reader = function (el, params) {
     selectionMenu.hidden = true;
     selectionPin = null;
     controls.hidden = chromeHidden;
-    heldPosition = null;
-    layoutPosition = { index: index, fraction: Number(pin.fraction) || 0, anchor: pin.anchor || '', textOffset: pin.textOffset };
-    if (!same) scroll.scrollTop = 0;
+    layoutPosition = { index: index, fraction: Number(pin.fraction) || 0, anchor: pin.anchor || '',
+      textOffset: pin.textOffset, imageIndex: pin.imageIndex };
+    if (!same) { scroll.scrollTop = 0; scroll.scrollLeft = 0; }
     paintMarks();
     updateLayout();
     if (layoutPosition.textOffset == null && !layoutPosition.anchor && !layoutPosition.fraction) layoutPosition.textOffset = 0;
@@ -242,37 +286,34 @@ VIEWS.reader = function (el, params) {
         var matching = book.sections.findIndex(function (section) { return section.path === old.path; });
         if (matching >= 0) start = matching;
       }
-      activate({ index: start, fraction: old.fraction || 0, anchor: old.anchor, textOffset: old.textOffset });
+      activate({ index: start, fraction: old.fraction || 0, anchor: old.anchor, textOffset: old.textOffset, imageIndex: old.imageIndex });
     } catch (error) {
       if (current()) status.textContent = error.message || '无法打开书籍。';
     }
   }
 
-  function userPosition() { layoutPosition = null; heldPosition = null; stablePosition = null; }
+  function userPosition() { layoutPosition = null; stablePosition = null; }
 
   function toggleChrome() {
     if (!ready) return;
-    // A taller viewport can clamp scrollTop near the end of a section.
-    // Keep the original offset until the reader scrolls or turns a page.
-    var saved = heldPosition || { top: scroll.scrollTop, pin: position(), fits: !maxScroll() };
+    layoutPosition = position();
+    clearMotion();
     chromeHidden = !chromeHidden;
-    layoutPosition = null;
-    heldPosition = chromeHidden ? saved : null;
     bar.hidden = controls.hidden = chromeHidden;
     updateFind();
-    scroll.scrollTop = saved.top;
-    dimensions = scroll.clientWidth + ':' + scroll.clientHeight;
-    updateControls();
+    updateLayout();
+    persist();
   }
 
   function turn(direction) {
     flushTurn();
     if (!ready) return;
     userPosition();
-    if (preferences.mode === 'page') {
-      var max = maxScroll(), current = scroll.scrollTop;
-      if (direction > 0 ? current < max - 1 : current > 1) {
-        scroll.scrollTop = Math.max(0, Math.min(max, current + direction * pageStep()));
+    if (paged()) {
+      var targetPage = currentPage() + direction;
+      if (targetPage >= 0 && targetPage < pageCount) {
+        clearMotion();
+        showPage(targetPage);
         updateControls();
         persist();
         animate(direction);
@@ -287,8 +328,8 @@ VIEWS.reader = function (el, params) {
 
   function canTurn(direction) {
     if (!ready) return false;
-    return direction < 0 ? index > 0 || scroll.scrollTop > 1 :
-      index + 1 < book.sections.length || scroll.scrollTop < maxScroll() - 1;
+    return direction < 0 ? index > 0 || currentPage() > 0 :
+      index + 1 < book.sections.length || currentPage() < pageCount - 1;
   }
 
   function settleSwipe(offset, direction) {
@@ -332,14 +373,13 @@ VIEWS.reader = function (el, params) {
     flushTurn();
     var pin = position();
     if (!Number.isFinite(pin.textOffset) && !pin.anchor) {
-      pin = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll) });
+      pin = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll, pageWidth) });
     }
     if (values.auto) values.mode = 'scroll';
     if (values.mode === 'page') values.auto = false;
     preferences = Object.assign({}, reset ? Books.defaults : preferences, values);
     clearTimeout(settingsTimer);
     settingsTimer = setTimeout(savePreferences, 200);
-    heldPosition = null;
     layoutPosition = pin;
     clearMotion();
     applyPreferences();
@@ -353,7 +393,7 @@ VIEWS.reader = function (el, params) {
     if (ready) {
       var pin = position();
       if (!Number.isFinite(pin.textOffset) && !pin.anchor) {
-        layoutPosition = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll) });
+        layoutPosition = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll, pageWidth) });
       }
     }
     function range(label, key, min, max, step, unit) {
@@ -361,39 +401,45 @@ VIEWS.reader = function (el, params) {
         '<output data-unit="' + unit + '"></output><input id="reader-' + key + '" data-pref="' + key +
         '" aria-label="' + label + '" type="range" min="' + min + '" max="' + max + '" step="' + step + '"></label>';
     }
-    function select(label, key, pairs) {
-      return '<label class="reader-setting">' + label + '<select aria-label="' + label + '" data-pref="' + key + '">' +
-        pairs.map(function (pair) { return '<option value="' + esc(pair[0]) + '">' + esc(pair[1]) + '</option>'; }).join('') +
-        '</select></label>';
+    function choices(label, key, pairs) {
+      var theme = key === 'theme';
+      return '<div class="reader-choice-group" role="group" aria-label="' + label + '"><div>' + label +
+        '</div><div class="' + (theme ? 'reader-theme-options' : 'reader-option-row') + '">' +
+        pairs.map(function (pair) {
+          return '<button type="button" data-choice="' + key + '" data-value="' + esc(pair[0]) +
+            '" aria-pressed="false">' + (theme ? '<span class="reader-theme-sample" aria-hidden="true">Aa' +
+            '<span class="reader-theme-check">' + svg('check') + '</span></span>' : '') +
+            '<span class="reader-choice-label">' + esc(pair[1]) + '</span></button>';
+        }).join('') + '</div></div>';
     }
     function check(label, key) {
       return '<label class="reader-setting">' + label + '<input type="checkbox" data-pref="' + key + '"></label>';
     }
     var panel = feature(trigger, '阅读设置',
       '<div class="reader-settings">' +
-      select('阅读主题', 'theme', [['system', '跟随应用'], ['light', '纯白'], ['dark', '纯黑'], ['eye', '护眼'], ['warm', '暖纸']]) +
-      select('字体', 'font', [['system', '系统默认'], ['serif', '衬线'], ['sans', '无衬线'], ['local', '本地字体']]) +
-      '<button type="button" data-import-font>导入本地字体</button><input type="file" data-font-file hidden ' +
+      choices('阅读主题', 'theme', [['system', '跟随应用'], ['light', '纯白'], ['dark', '纯黑'], ['eye', '护眼'], ['warm', '暖纸']]) +
+      '<div class="reader-size-row"><button type="button" data-size-step="-1" aria-label="减小字号">A−</button>' +
+      range('字号', 'size', 12, 42, 1, ' px') + '<button type="button" data-size-step="1" aria-label="增大字号">A+</button></div>' +
+      choices('字体', 'font', [['system', '系统默认'], ['serif', '衬线'], ['sans', '无衬线'], ['local', '本地字体']]) +
+      '<button class="reader-setting-action" type="button" data-import-font>导入本地字体</button><input type="file" data-font-file hidden ' +
       'accept=".ttf,.otf,.ttc,.woff,.woff2">' +
-      range('字号', 'size', 12, 42, 1, ' px') +
       range('字间距', 'tracking', -.5, 4, .25, ' px') +
       range('行距', 'line', 1.15, 2.6, .05, ' 倍') +
       range('段间距', 'paragraph', 0, 2.5, .05, ' em') +
       range('左右页边距', 'margin', 8, 48, 1, ' px') +
       check('亮度跟随系统', 'systemBrightness') + range('阅读亮度', 'brightness', 1, 100, 1, '%') +
-      select('阅读模式', 'mode', [['scroll', '滚动'], ['page', '分页']]) +
-      select('翻页效果', 'effect', [['curl', '仿真翻页'], ['slide', '平滑滑动'], ['none', '无动画']]) +
+      choices('阅读模式', 'mode', [['scroll', '滚动'], ['page', '分页']]) +
+      choices('翻页效果', 'effect', [['curl', '仿真翻页'], ['slide', '平滑滑动'], ['none', '无动画']]) +
       check('音量键翻页', 'volume') + check('自动滚动', 'auto') +
       range('自动滚动速度', 'speed', 12, 160, 1, ' px/s') +
-      (format === 'txt' ? select('文件编码', 'encoding', Books.encodings) : '') +
-      '<button type="button" data-reader-reset>恢复默认设置</button></div>', 'reader-settings-sheet');
+      (format === 'txt' ? choices('文件编码', 'encoding', Books.encodings) : '') +
+      '<button class="reader-setting-action" type="button" data-reader-reset>恢复默认设置</button></div>', 'reader-settings-sheet');
     var body = panel.body, file = body.querySelector('[data-font-file]');
     var controls = Array.from(body.querySelectorAll('[data-pref]'));
     function update() {
       controls.forEach(function (control) {
         var key = control.dataset.pref;
-        if (key === 'encoding') control.value = encoding;
-        else if (key === 'systemBrightness') control.checked = preferences.brightness < 0;
+        if (key === 'systemBrightness') control.checked = preferences.brightness < 0;
         else if (control.type === 'checkbox') control.checked = preferences[key];
         else if (key === 'brightness') { control.value = preferences.brightness < 0 ? 60 : preferences.brightness; }
         else control.value = preferences[key];
@@ -403,21 +449,35 @@ VIEWS.reader = function (el, params) {
         }
       });
       body.querySelector('[data-reader-brightness], [data-pref=brightness]').disabled = preferences.brightness < 0;
-      var local = body.querySelector('option[value=local]');
+      body.querySelector('[data-size-step="-1"]').disabled = preferences.size <= 12;
+      body.querySelector('[data-size-step="1"]').disabled = preferences.size >= 42;
+      body.querySelectorAll('[data-choice]').forEach(function (button) {
+        var key = button.dataset.choice;
+        button.setAttribute('aria-pressed', button.dataset.value === (key === 'encoding' ? encoding : preferences[key]));
+      });
+      var local = body.querySelector('[data-choice=font][data-value=local]');
       local.disabled = !fontName;
-      local.textContent = fontName || '本地字体';
+      local.title = fontName;
+      if (fontName) local.setAttribute('aria-label', '本地字体 ' + fontName);
     }
+    body.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-choice], [data-size-step]');
+      if (!button || button.disabled) return;
+      var key = button.dataset.choice, value = button.dataset.value;
+      if (button.dataset.sizeStep) adjust({ size: preferences.size + Number(button.dataset.sizeStep) });
+      else if (key === 'encoding') {
+        if (value !== encoding) {
+          persist();
+          encoding = value;
+          Books.save(name, { encoding: encoding });
+          open();
+        }
+      } else adjust({ [key]: value });
+      update();
+    });
     body.addEventListener('input', function (event) {
       var input = event.target, key = input.dataset.pref;
       if (!key) return;
-      if (key === 'encoding') {
-        if (input.value === encoding) return;
-        persist();
-        encoding = input.value;
-        Books.save(name, { encoding: encoding });
-        open();
-        return;
-      }
       var value = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
       if (key === 'systemBrightness') adjust({ brightness: value ? -1 : 60 });
       else adjust({ [key]: value });
@@ -815,7 +875,7 @@ VIEWS.reader = function (el, params) {
     updateControls();
     clearTimeout(saveTimer);
     if (ready) {
-      if (!layoutPosition && !heldPosition && dimensions === scroll.clientWidth + ':' + scroll.clientHeight) {
+      if (!layoutPosition && dimensions === scroll.clientWidth + ':' + scroll.clientHeight) {
         stablePosition = currentPosition();
       }
       saveTimer = setTimeout(persist, 650);

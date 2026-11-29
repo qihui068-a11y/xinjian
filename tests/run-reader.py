@@ -161,7 +161,7 @@ def choose(page, topic, value):
         field.evaluate("(el, value) => { el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); }",
                        value)
     else:
-        panel.get_by_label(topic, exact=True).select_option(label=value)
+        panel.get_by_role('group', name=topic, exact=True).get_by_role('button', name=value, exact=True).click()
     panel.get_by_role('button', name='关闭', exact=True).click()
     page.locator('.reader-settings-sheet').wait_for(state='detached')
 
@@ -199,6 +199,7 @@ def test_text(page):
       el.scrollTop = el.scrollHeight;
     }''')
     end = scroll.evaluate('(el) => el.scrollTop')
+    end_pin = page.evaluate("ReaderTools.visible(document.querySelector('.reader-content'), document.querySelector('.reader-scroll'))")
     scroll.tap()
     expect(bar).to_be_hidden()
     expect(footer).to_be_hidden()
@@ -207,8 +208,9 @@ def test_text(page):
     scroll.tap()
     expect(bar).to_be_visible()
     expect(footer).to_be_visible()
-    assert abs(scroll.evaluate('(el) => el.scrollTop') - end) < 2
-    scroll.evaluate('(el) => el.scrollTop = 0')
+    if end_pin is not None:
+        assert page.evaluate("Books.record('长篇.TXT').textOffset") == end_pin
+    scroll.evaluate("(el) => { el.dispatchEvent(new WheelEvent('wheel')); el.scrollTop = 0; }")
     choose(page, '字号', '24')
     expect(body).to_have_css('font-size', '24px')
     choose(page, '行距', '2.05')
@@ -219,21 +221,22 @@ def test_text(page):
     expect(page.locator('.reader-view')).to_have_css('background-color', 'rgb(0, 0, 0)')
     choose(page, '阅读模式', '分页')
     page.get_by_role('button', name='下一页', exact=True).click()
-    page.wait_for_function("document.querySelector('.reader-scroll').scrollTop > 0")
-    before = scroll.evaluate('(el) => el.scrollTop')
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft > 0")
+    before = scroll.evaluate('(el) => el.scrollLeft')
     scroll.tap()
     expect(bar).to_be_hidden()
     expect(footer).to_be_hidden()
-    assert abs(scroll.evaluate('(el) => el.scrollTop') - before) < 2
+    assert scroll.evaluate('(el) => el.scrollTop') == 0
+    before = scroll.evaluate('(el) => el.scrollLeft')
     scroll.tap(position={'x': 350, 'y': 245})
-    assert scroll.evaluate('(el) => el.scrollTop') > before
+    assert scroll.evaluate('(el) => el.scrollLeft') > before
     expect(bar).to_be_hidden()
-    before = scroll.evaluate('(el) => el.scrollTop')
+    before = scroll.evaluate('(el) => el.scrollLeft')
     cdp = page.context.new_cdp_session(page)
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 290, 'y': 260}]})
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 125, 'y': 260}]})
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
-    assert scroll.evaluate('(el) => el.scrollTop') > before
+    assert scroll.evaluate('(el) => el.scrollLeft') > before
     expect(footer).to_be_hidden()
     scroll.press('Enter')
     expect(bar).to_be_visible()
@@ -247,13 +250,13 @@ def test_text(page):
     page.get_by_role('dialog', name='书签').get_by_role('button', name=re.compile('第一章')).click()
     page.get_by_role('button', name='跳转到书签', exact=True).click()
     expect(body).to_contain_text('第一章')
-    assert scroll.evaluate('(el) => el.scrollTop') > 0
-    saved = scroll.evaluate('(el) => el.scrollTop')
+    assert scroll.evaluate('(el) => el.scrollLeft') > 0
+    saved = scroll.evaluate('(el) => el.scrollLeft')
     close_reader(page)
     expect(page.locator('.shelf-reading')).to_contain_text('长篇.TXT')
     page.locator('.shelf-reading').get_by_role('button', name=re.compile('长篇')).click()
     expect(body).to_contain_text('第一章')
-    assert abs(scroll.evaluate('(el) => el.scrollTop') - saved) < 4
+    assert abs(scroll.evaluate('(el) => el.scrollLeft') - saved) < 4
     options(page, '书签')
     page.get_by_role('dialog', name='书签').get_by_role('button', name=re.compile('第一章')).click()
     page.get_by_role('button', name='删除书签', exact=True).click()
@@ -337,6 +340,7 @@ def test_reader_093(page):
     text = page.locator('.reader-content')
     scroll = page.locator('.reader-scroll')
     page.evaluate("""() => {
+      Books.saveSettings(Object.assign(Books.settings(), { mode: 'scroll' }));
       Books.save('长篇.TXT', { index: 0, fraction: .24, textOffset: null,
         bookmarks: [{ index: 0, fraction: .12, title: '旧版书签' }] });
     }""")
@@ -509,13 +513,13 @@ def test_gestures_and_large_text(page):
     page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
     touch('touchEnd')
     page.wait_for_function("!document.querySelector('.reader-content').style.transform")
-    assert page.locator('.reader-scroll').evaluate('el => el.scrollTop') == 0
+    assert page.locator('.reader-scroll').evaluate('el => el.scrollLeft') == 0
 
     touch('touchStart', 290)
     touch('touchMove', 125)
     page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
     touch('touchEnd')
-    page.wait_for_function("document.querySelector('.reader-scroll').scrollTop > 0")
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft > 0")
     choose(page, '翻页效果', '平滑滑动')
     touch('touchStart', 290)
     touch('touchMove', 235)

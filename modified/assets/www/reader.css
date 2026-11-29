@@ -7,6 +7,7 @@
   flex-direction: column;
   background: var(--reader-bg);
   color: var(--reader-fg);
+  padding-bottom: var(--safe-b, env(safe-area-inset-bottom, 0px));
 }
 .reader-view[data-reader-theme="light"] {
   --reader-bg: #fff;
@@ -61,8 +62,21 @@
 }
 .reader-book-title small { color: var(--reader-muted); font-size: var(--fs-caption1); }
 .reader-book-title small:empty { display: none; }
-.reader-view .reader-scroll { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; overflow-anchor: none; }
+.reader-view .reader-scroll { flex: 1 1 auto; position: relative; min-height: 0; overscroll-behavior: contain; overflow-anchor: none; }
 .reader-view[data-reader-mode="page"] .reader-scroll { overflow: hidden; touch-action: pan-y pinch-zoom; }
+.reader-page-end { display: none; }
+.reader-view[data-reader-mode="page"] .reader-page-end {
+  display: block; position: absolute; top: 0; width: 1px; height: 1px; pointer-events: none;
+}
+.reader-view[data-reader-mode="page"] .reader-frame { padding-block: 10px; }
+.reader-view[data-reader-mode="page"] .reader-content {
+  height: var(--reader-column-height, auto); column-count: 1; column-fill: auto;
+  column-gap: var(--reader-column-gap, 40px); orphans: 1; widows: 1;
+}
+.reader-view[data-reader-mode="page"] .reader-content img {
+  max-height: var(--reader-column-height, 65vh); margin-block: 0; break-inside: avoid; object-fit: contain;
+}
+.reader-content table { width: 100%; table-layout: fixed; }
 .reader-frame {
   box-sizing: border-box;
   width: min(100%, 760px);
@@ -96,7 +110,6 @@
   justify-content: space-between;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--page-x);
-  padding-bottom: max(var(--sp-2), var(--sys-bottom, 0px));
   border-top: 1px solid var(--reader-sep);
 }
 .reader-controls[hidden] { display: none; }
@@ -141,13 +154,42 @@
 .reader-setting output { grid-column: 2; color: var(--workspace-muted); font-variant-numeric: tabular-nums; }
 .reader-setting input[type=range] { grid-column: 1 / -1; width: 100%; }
 .reader-setting input:disabled { opacity: .5; }
-.reader-setting input, .reader-setting select { accent-color: var(--workspace-fg); }
+.reader-setting input { accent-color: var(--workspace-fg); }
 .reader-setting input[type=checkbox] { width: 21px; height: 21px; }
-.reader-setting select, .reader-settings button, .reader-search-form button, .reader-note-actions button {
+.reader-settings button, .reader-search-form button, .reader-note-actions button {
   background: var(--workspace-surface); color: inherit; border: 1px solid var(--workspace-border);
   border-radius: 12px; min-height: 40px; padding: 5px 10px;
 }
-.reader-settings button { width: 100%; }
+.reader-settings .reader-setting-action { width: 100%; margin-block: 8px; }
+.reader-choice-group { display: grid; gap: 8px; margin-block: 10px 14px; }
+.reader-theme-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.reader-theme-options button {
+  display: flex; flex-direction: column; align-items: stretch; min-width: 0;
+  padding: 3px; border-radius: 13px; gap: 4px; text-align: center;
+}
+.reader-theme-options .reader-choice-label { font-size: clamp(9px, 2.8vw, 12px); white-space: nowrap; line-height: 1.65; }
+.reader-theme-sample {
+  display: grid; position: relative; place-items: center; min-height: 42px; border-radius: 9px;
+  background: var(--sample-bg, var(--bg)); color: var(--sample-fg, var(--fg));
+  font: 600 20px/1 Georgia, serif; border: 1px solid var(--workspace-border);
+}
+[data-choice=theme][data-value=light] { --sample-bg: #fff; --sample-fg: #171717; }
+[data-choice=theme][data-value=dark] { --sample-bg: #000; --sample-fg: #f5f5f5; }
+[data-choice=theme][data-value=eye] { --sample-bg: #e8eedc; --sample-fg: #283022; }
+[data-choice=theme][data-value=warm] { --sample-bg: #f6eddc; --sample-fg: #282118; }
+.reader-theme-check {
+  display: none; position: absolute; top: 2px; right: 2px; width: 15px; height: 15px;
+  border-radius: 5px; color: var(--sample-bg, var(--bg)); background: var(--sample-fg, var(--fg));
+}
+.reader-theme-check svg { width: 15px; height: 15px; }
+.reader-settings [aria-pressed=true] { border-color: var(--workspace-fg); }
+.reader-settings [aria-pressed=true] .reader-theme-check { display: grid; place-items: center; }
+.reader-option-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.reader-option-row button { flex: 1 0 auto; border-radius: 11px; }
+.reader-option-row button[aria-pressed=true] { background: var(--workspace-selected); }
+.reader-settings button:disabled { opacity: .42; }
+.reader-settings button:focus-visible { outline: 2px solid var(--workspace-fg); outline-offset: 2px; }
+.reader-size-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 9px; }
 .reader-search-form { display: flex; gap: 6px; }
 .reader-search-form input {
   flex: 1; width: 0; min-width: 0; padding: 8px 10px; border: 1px solid var(--workspace-border);

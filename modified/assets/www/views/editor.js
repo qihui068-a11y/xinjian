@@ -9,8 +9,19 @@
   VIEWS.editor = function (el, p) {
     el.classList.add('editor-view', 'ide-view');
     var name = p.name;
+    var projectId = p.project;
+    var tabs = projectId ? Projects.openTabs.get(projectId) || [] : openEditorFiles;
+    if (projectId) Projects.openTabs.set(projectId, tabs);
+    function saveTabs(updated) {
+      tabs = updated;
+      if (projectId) Projects.openTabs.set(projectId, tabs);
+      else openEditorFiles = tabs;
+    }
+    function leaf(path) { return projectId ? Projects.basename(path) : path; }
+    function write(path, value) { return projectId ? Projects.request('write', projectId, path, value) : Bridge.write(path, value); }
+    function read(path) { return projectId ? Projects.request('read', projectId, path) : Bridge.read(path); }
     var mode = p.mode || 'read';
-    var ext = Bridge.extOf(name);
+    var ext = Bridge.extOf(leaf(name));
     var plain = ['txt', 'md'].indexOf(ext) >= 0;
     var text = '';
     var dirty = false;
@@ -32,7 +43,8 @@
       diskPoints + '"/></svg>已保存</span><div class="workspace-actions">' +
       '<button type="button" class="icon-btn" data-act="find" aria-label="在文件中查找">' + svg('search') + '</button>' +
       '<button type="button" class="icon-btn" data-act="newFile" aria-label="新建文件">' + svg('plus') + '</button>' +
-      '<button type="button" class="icon-btn" data-act="openFile" aria-label="打开书架文件">' + svg('more') + '</button></div></header>' +
+      '<button type="button" class="icon-btn" data-act="openFile" aria-label="' + (projectId ? '打开工程文件' : '打开书架文件') +
+      '">' + svg('more') + '</button></div></header>' +
       '<div class="ide-tabs" role="group" aria-label="已打开的文件"></div>' +
       '<div class="editor-workspace"><div class="editor-code-card">' +
       '<div class="topbar editor-bar" id="edBar"></div><div class="editor-wrap">' +
@@ -221,7 +233,7 @@
     }
 
     function paintTabs() {
-      tabList.innerHTML = openEditorFiles.map(function (file) {
+      tabList.innerHTML = tabs.map(function (file) {
         return '<div class="ide-tab' + (file === name ? ' current' : '') + '">' +
           '<button type="button" data-act="fileTab" data-file="' + esc(file) + '" aria-pressed="' + (file === name) + '">' +
           esc(file) + '</button><button type="button" data-act="closeFileTab" data-file="' + esc(file) +
@@ -248,20 +260,23 @@
 
     function switchFile(file) {
       var entry = Nav.stack[Nav.stack.length - 1];
-      entry.params = { name: file, mode: mode };
+      entry.params = { name: file, mode: mode, project: projectId };
       Nav.render();
     }
 
     function chooseFile() {
-      Bridge.list().then(function (files) {
+      var source = projectId ? Projects.request('tree', projectId).then(function (item) {
+        return item.nodes.filter(function (node) { return !node.directory; }).map(function (node) { return { name: node.path }; });
+      }) : Bridge.list();
+      source.then(function (files) {
         var choices = files.filter(function (file) { return file.name !== name; }).map(function (file) {
           return { label: file.name, value: file.name };
         });
-        if (!choices.length) return toast('书架没有其他文件');
-        sheet('打开书架文件', choices).then(function (file) {
+        if (!choices.length) return toast(projectId ? '工程没有其他文件' : '书架没有其他文件');
+        sheet(projectId ? '打开工程文件' : '打开书架文件', choices).then(function (file) {
           if (file) leaveWorkspace(function () { switchFile(file); });
         });
-      });
+      }).catch(Projects.label);
     }
 
     function findText() {
@@ -558,7 +573,7 @@
         toast('保存失败，请保留当前内容后重试');
         return false;
       }
-      return Bridge.write(savedName, savedText).then(function (ok) {
+      return write(savedName, savedText).then(function (ok) {
         if (ok === false) return failed();
         dirty = (name !== savedName || ta.value !== savedText);
         if (!silent) toast('已保存');
@@ -643,7 +658,7 @@
         if (!loaded) return;
         if (act === 'run' && running) return runner.cancel();
         ta.blur();
-        function run() { runner.start(function () { return ta.value; }, name, ext); }
+        function run() { runner.start(function () { return ta.value; }, leaf(name), ext); }
         if (act === 'runConfig' && !RunFormats.compilers[ext]) {
           sheet('运行配置', [{ title: languageLabel() + ' · ' + RunFormats.label(ext) },
             { label: RunFormats.label(ext), value: 'run' }]).then(function (v) { if (v && !disposed) run(); });
@@ -654,7 +669,12 @@
         el.classList.toggle('ide-output-expanded', expanded);
         t.setAttribute('aria-label', expanded ? '还原结果区' : '放大结果区');
       } else if (act === 'newFile') {
-        leaveWorkspace(function () { Nav.go('create'); });
+        leaveWorkspace(function () {
+          if (!projectId) return Nav.go('create');
+          Projects.newFile(projectId, Projects.parent(name)).then(function (path) {
+            if (path && !disposed) switchFile(path);
+          }).catch(Projects.label);
+        });
       } else if (act === 'openFile') {
         chooseFile();
       } else if (act === 'find') {
@@ -664,9 +684,10 @@
       } else if (act === 'closeFileTab') {
         var file = t.dataset.file;
         function removeTab() {
-          openEditorFiles = openEditorFiles.filter(function (other) { return other !== file; });
+          saveTabs(tabs.filter(function (other) { return other !== file; }));
           if (file !== name) paintTabs();
-          else if (openEditorFiles.length) switchFile(openEditorFiles[openEditorFiles.length - 1]);
+          else if (tabs.length) switchFile(tabs[tabs.length - 1]);
+          else if (projectId) Nav.back();
           else Nav.tab('shelf');
         }
         if (file === name) leaveWorkspace(removeTab);
@@ -703,24 +724,26 @@
       } else if (act === 'done') {
         save(true, true).then(function (ok) { if (ok && !disposed && !dirty) setMode('read'); });
       } else if (act === 'rename') {
-        inputBox('重命名', name, '新文件名').then(function (nv) {
-          if (!nv || nv === name) return;
-          if (!/\.[A-Za-z0-9]+$/.test(nv)) nv = nv + '.' + ext;
-          Bridge.rename(name, nv).then(function (ok) {
+        inputBox('重命名', leaf(name), '新文件名').then(function (nv) {
+          if (!nv || nv === leaf(name) || disposed) return;
+          if (projectId && nv.includes('/')) return toast('请填写单个文件名');
+          if (ext && !/\.[A-Za-z0-9]+$/.test(nv)) nv += '.' + ext;
+          if (projectId) nv = Projects.join(Projects.parent(name), nv);
+          var updated = projectId ? Projects.request('move', projectId, name, nv) : Bridge.rename(name, nv);
+          return updated.then(function (ok) {
             if (!ok) return toast('该名称已存在');
             runner.close();
-            openEditorFiles = openEditorFiles.map(function (file) { return file === name ? nv : file; });
-            ShelfRecent.record(nv, name);
-            Books.rename(name, nv);
+            saveTabs(tabs.map(function (file) { return file === name ? nv : file; }));
+            if (!projectId) { ShelfRecent.record(nv, name); Books.rename(name, nv); }
             name = nv;
             p.name = name;
             paintTabs();
-            ext = Bridge.extOf(name);
+            ext = Bridge.extOf(leaf(name));
             refreshLanguage();
             setMode(mode);
             toast('已重命名');
           });
-        });
+        }).catch(Projects.label);
       } else if (act === 'menu') {
         openMenu(t);
       }
@@ -750,7 +773,7 @@
             updateStatus();
           }, 80);
         } else if (v === 'share') {
-          Bridge.exportOne(name, ta.value).then(function (r) {
+          Bridge.exportOne(leaf(name), ta.value).then(function (r) {
             toast(r === false ? '导出失败，检查存储权限' : '已导出');
           }, function () { toast('导出失败，检查存储权限'); });
         } else if (v === 'pub') {
@@ -813,15 +836,15 @@
       cancelAnimationFrame(hlFrame);
       hlFrame = 0;
       document.removeEventListener('visibilitychange', onVis);
-      if (dirty) Bridge.write(name, ta.value);
+      if (dirty) write(name, ta.value).catch(function () {});
     };
 
     /* 载入 */
-    Bridge.read(name).then(function (t) {
+    read(name).then(function (t) {
       if (disposed) return;
       loaded = true;
-      if (openEditorFiles.indexOf(name) === -1) openEditorFiles.push(name);
-      ShelfRecent.record(name);
+      if (tabs.indexOf(name) === -1) tabs.push(name);
+      if (!projectId) ShelfRecent.record(name);
       paintTabs();
       text = t || '';
       ta.value = text;
@@ -830,9 +853,9 @@
       updateStatus();
       setMode(mode);
       syncScroll();
-    }).catch(function () {
+    }).catch(function (error) {
       if (!disposed) {
-        toast('读取失败');
+        toast(projectId ? error.message : '读取失败');
         Nav.back();
       }
     });

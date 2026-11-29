@@ -130,12 +130,46 @@
 .workspace-shortcuts button svg { flex: none; }
 .workspace-shortcuts button span { min-width: 0; }
 /* 书架的三个快捷入口需要更紧凑的横排。 */
-.shelf-view .workspace-shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.shelf-view .workspace-shortcuts button { gap: 6px; padding-inline: 9px; }
-.shelf-view .workspace-shortcuts button svg { width: 18px; height: 18px; }
-.shelf-view .workspace-shortcuts button strong, .shelf-view .workspace-shortcuts button small { white-space: nowrap; }
-.shelf-view .workspace-shortcuts button small { font-size: 10px; line-height: 12px; letter-spacing: -.2px; }
+.shelf-view .workspace-shortcuts { grid-auto-rows: 1fr; }
+.shelf-view .workspace-shortcuts button strong, .shelf-view .workspace-shortcuts button small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .workspace-shortcuts button:active, .shelf-row:active { background: var(--workspace-selected); }
+.project-heading { justify-content: flex-start; gap: 8px; }
+.project-heading > div { min-width: 0; }
+.project-heading h1 { overflow-wrap: anywhere; }
+.project-heading .icon-btn { flex: none; align-self: flex-start; }
+.projects-content { padding-bottom: max(20px, var(--safe-b)); }
+.projects-content > .workspace-shortcuts:first-child { margin-top: 0; }
+.project-section { margin-top: 20px; }
+.project-section h2 { margin-bottom: 8px; }
+.project-list, .project-tree {
+  border: 1px solid var(--workspace-border); background: var(--workspace-surface);
+  border-radius: 16px; overflow: hidden;
+}
+.project-card, .project-tree-row {
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 50px;
+  text-align: start; border-bottom: 1px solid var(--workspace-border);
+}
+.project-card { padding: 9px 12px; }
+.project-card:last-child, .project-tree-row:last-child { border-bottom: 0; }
+.project-card > span { flex: 1; min-width: 0; }
+.project-card strong, .project-card small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-card small, .project-message, .project-node small { color: var(--workspace-muted); }
+.project-card svg, .project-tree svg { width: 21px; height: 21px; flex: none; }
+.project-message { padding: 10px 12px; margin: 0; }
+.project-tree-row { gap: 0; padding-inline-start: calc(8px + var(--directory-indent, 0) * 15px); }
+.project-tree-row .icon-btn { flex: 0 0 44px; min-height: 44px; }
+.project-node {
+  flex: 1; min-width: 0; min-height: 50px; display: flex; align-items: center;
+  gap: 7px; text-align: start; padding-inline: 5px;
+}
+.project-node > span:not(.project-caret) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-node small { border: 1px solid var(--workspace-border); border-radius: 6px; padding: 2px 4px; flex: none; }
+.project-caret { display: grid; place-items: center; flex: 0 0 12px; }
+.project-caret svg { width: 12px; height: 12px; }
+.project-node[aria-expanded=true] .project-caret svg { transform: rotate(90deg); }
+.project-card:active, .project-node:active { background: var(--workspace-selected); }
 .home-view .entry, .workspace-shortcuts button, .shelf-row, .workspace-actions .icon-btn {
   transition: transform var(--m-press) var(--e-out), background-color var(--m-press) var(--e-out);
 }

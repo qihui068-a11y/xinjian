@@ -135,11 +135,11 @@ async function main() {
     await until("document.querySelector('.reader-content')?.textContent.includes('阅读位置')");
     assert.equal(brightness(), '0.37');
     key(25);
-    await until("document.querySelector('.reader-scroll').scrollTop > 0");
+    await until("document.querySelector('.reader-scroll').scrollLeft > 0");
     key(24);
-    await until("document.querySelector('.reader-scroll').scrollTop === 0");
+    await until("document.querySelector('.reader-scroll').scrollLeft === 0");
     key(25);
-    await until("document.querySelector('.reader-scroll').scrollTop > 0");
+    await until("document.querySelector('.reader-scroll').scrollLeft > 0");
     launch(home);
     await until("Nav.stack.at(-1).name === 'home'");
     assert.ok(await run(`Books.record('${book}').textOffset > 0`));
@@ -201,4 +201,5 @@ async function main() {
   }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+else module.exports = { adb, target, at, inspect, port, appId };

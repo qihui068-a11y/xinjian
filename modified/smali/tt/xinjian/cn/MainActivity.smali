@@ -40,6 +40,8 @@
 .field private filePathCallback:Landroid/webkit/ValueCallback;
 
 .field private interactions:Ltt/xinjian/cn/AppInteractions;
+
+.field private projects:Ltt/xinjian/cn/ProjectFiles;
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "Landroid/webkit/ValueCallback<",
@@ -2309,6 +2311,19 @@
     .line 161
     invoke-super {p0, p1, p2, p3}, Landroid/app/Activity;->onActivityResult(IILandroid/content/Intent;)V
 
+    iget-object v1, p0, Ltt/xinjian/cn/MainActivity;->projects:Ltt/xinjian/cn/ProjectFiles;
+
+    if-eqz v1, :existing_activity_results
+
+    invoke-virtual {v1, p1, p2, p3}, Ltt/xinjian/cn/ProjectFiles;->result(IILandroid/content/Intent;)Z
+
+    move-result v1
+
+    if-eqz v1, :existing_activity_results
+
+    return-void
+
+    :existing_activity_results
     const/16 v1, 0x7d4
 
     const/4 v2, -0x1
@@ -2928,6 +2943,16 @@
     iput-object v1, p0, Ltt/xinjian/cn/MainActivity;->interactions:Ltt/xinjian/cn/AppInteractions;
 
     const-string v2, "XinJianActions"
+
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
+
+    new-instance v1, Ltt/xinjian/cn/ProjectFiles;
+
+    invoke-direct {v1, p0, v0}, Ltt/xinjian/cn/ProjectFiles;-><init>(Landroid/app/Activity;Landroid/webkit/WebView;)V
+
+    iput-object v1, p0, Ltt/xinjian/cn/MainActivity;->projects:Ltt/xinjian/cn/ProjectFiles;
+
+    const-string v2, "XinJianProjects"
 
     invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
 

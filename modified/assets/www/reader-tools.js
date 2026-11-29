@@ -51,11 +51,12 @@ var ReaderTools = (function () {
     return { start: start, end: end, quote: item.toString() };
   }
 
-  function visible(root, scroll) {
+  function visible(root, scroll, pageWidth) {
     var area = scroll.getBoundingClientRect(), box = root.getBoundingClientRect();
     if (!document.caretRangeFromPoint || !box.width || !box.height) return null;
     var x = Math.max(area.left, box.left) + 3, top = Math.max(area.top, box.top) + 2;
-    if (scroll.scrollTop < 1) return 0;
+    if (pageWidth) x = area.left + ((box.left - area.left) % pageWidth + pageWidth) % pageWidth + 3;
+    if (scroll.scrollTop < 1 && scroll.scrollLeft < 1) return 0;
     for (var dy = 0; dy < Math.min(180, area.height * .7) && top + dy < box.bottom; dy += 8) {
       var caret = document.caretRangeFromPoint(x, top + dy);
       if (caret && root.contains(caret.startContainer)) {

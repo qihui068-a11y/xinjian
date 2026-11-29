@@ -1,0 +1,242 @@
+/* Project overview and native directory tree. */
+'use strict';
+
+function projectHeading(title, subtitle) {
+  return '<header class="workspace-heading project-heading"><button type="button" class="icon-btn" ' +
+    'data-project-action="back" aria-label="返回">' + svg('back') + '</button><div><h1>' + esc(title) +
+    '</h1><p>' + esc(subtitle) + '</p></div></header>';
+}
+
+function projectShortcut(action, icon, label, detail) {
+  return '<button type="button" data-project-action="' + action + '">' + svg(icon) +
+    '<span><strong>' + label + '</strong><small>' + detail + '</small></span></button>';
+}
+
+VIEWS.projects = function (el) {
+  el.classList.add('shelf-view', 'projects-view');
+  el.innerHTML = projectHeading('工程管理', '代码工程') +
+    '<div class="scroll workspace-content projects-content">' +
+    '<label class="workspace-search">' + svg('search') +
+    '<input type="search" aria-label="搜索工程" placeholder="搜索工程"></label>' +
+    '<div class="workspace-shortcuts">' +
+    projectShortcut('create', 'folder-plus', '新建工程', '创建代码目录') +
+    projectShortcut('import', 'download', '导入 ZIP 工程', '保留原始目录') + '</div>' +
+    '<input type="file" hidden accept=".zip,application/zip,application/x-zip-compressed">' +
+    '<p class="project-message" role="status" hidden></p>' +
+    '<section class="project-section" data-project-recent hidden><h2>最近打开的工程</h2><div class="project-list"></div></section>' +
+    '<section class="project-section"><h2>全部工程</h2><div class="project-list" data-project-list></div></section></div>';
+  var input = el.querySelector('[type=search]'), picker = el.querySelector('[type=file]');
+  var message = el.querySelector('[role=status]'), recent = el.querySelector('[data-project-recent]');
+  var list = el.querySelector('[data-project-list]');
+  var all = [], disposed = false, busy = false;
+
+  function rows(items) {
+    return items.map(function (item) {
+      return '<button type="button" class="project-card" data-project-id="' + esc(item.id) + '">' + svg('folder-code') +
+        '<span><strong>' + esc(item.name) + '</strong><small>' + esc(item.entry || '入口未设置') +
+        '</small></span>' + svg('chevron') + '</button>';
+    }).join('');
+  }
+  function render() {
+    var query = input.value.trim().toLowerCase();
+    var filtered = all.filter(function (item) { return item.name.toLowerCase().includes(query); });
+    var recentItems = all.filter(function (item) { return item.opened; }).sort(function (a, b) { return b.opened - a.opened; }).slice(0, 4);
+    recent.hidden = !!query || !recentItems.length;
+    recent.querySelector('.project-list').innerHTML = recent.hidden ? '' : rows(recentItems);
+    list.innerHTML = rows(filtered) || '<p class="project-message">' + (query ? '没有匹配的工程' : '还没有工程') + '</p>';
+  }
+  function working(text) {
+    busy = !!text;
+    message.hidden = !busy;
+    message.textContent = text || '';
+  }
+  function open(item) {
+    if (!disposed && item) Nav.go('project', { id: item.id, name: item.name });
+  }
+  input.addEventListener('input', render);
+  el.addEventListener('click', async function (event) {
+    var item = event.target.closest('[data-project-id]'), button = event.target.closest('[data-project-action]');
+    if (item && !busy) return open(all.find(function (candidate) { return candidate.id === item.dataset.projectId; }));
+    if (!button) return;
+    var action = button.dataset.projectAction;
+    if (action === 'back') return Nav.back();
+    if (busy) return;
+    if (!Projects.available()) return Projects.label(new Error('请在 Android 应用中使用工程管理。'));
+    try {
+      if (action === 'import') picker.click();
+      if (action === 'create') {
+        var name = await inputBox('新建工程', '', '工程名称');
+        if (name && !disposed) open(await Projects.request('create', '', name));
+      }
+    } catch (error) { Projects.label(error); }
+  });
+  picker.addEventListener('change', async function () {
+    var selected = picker.files[0];
+    picker.value = '';
+    if (!selected || busy) return;
+    if (!/\.zip$/i.test(selected.name)) return toast('请选择 .zip 工程文件');
+    var name = await inputBox('导入 ZIP 工程', selected.name.slice(0, -4), '工程名称');
+    if (!name || disposed) return;
+    working('正在读取 ZIP…');
+    try {
+      var item = await Projects.importFile(selected, name, function (progress) {
+        working(progress === 100 ? '正在解包…' : '正在读取 ZIP · ' + progress + '%');
+      });
+      open(item);
+    } catch (error) { Projects.label(error); }
+    finally { working(''); }
+  });
+  el.__cleanup = function () { disposed = true; };
+  Projects.request('list').then(function (projects) {
+    if (!disposed) {
+      all = projects.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-CN', { numeric: true }); });
+      render();
+    }
+  }, function (error) { if (!disposed) list.textContent = error.message; });
+};
+
+VIEWS.project = function (el, params) {
+  el.classList.add('shelf-view', 'projects-view');
+  el.innerHTML = projectHeading(params.name, '工程文件') + '<div class="scroll workspace-content projects-content">' +
+    '<div class="workspace-shortcuts">' + projectShortcut('file', 'file-plus', '新建文件', '添加工程文件') +
+    projectShortcut('folder', 'folder-plus', '新建文件夹', '整理目录') +
+    projectShortcut('entry', 'file-code', '入口文件', '当前未设置') +
+    projectShortcut('export', 'share', '导出 ZIP', '保存完整工程') + '</div>' +
+    '<section class="project-section"><h2>工程目录</h2><div class="project-tree" aria-label="工程目录"></div></section></div>';
+  var tree = el.querySelector('.project-tree'), heading = el.querySelector('h1');
+  var entryLabel = el.querySelector('[data-project-action=entry] small');
+  var project, disposed = false, busy = false, collapsed = new Set(params.collapsed || []);
+
+  function render() {
+    if (!project.nodes.length) {
+      tree.innerHTML = '<p class="project-message">工程目录为空</p>';
+      return;
+    }
+    var byParent = new Map();
+    project.nodes.forEach(function (node) {
+      var path = Projects.parent(node.path), children = byParent.get(path) || [];
+      children.push(node);
+      byParent.set(path, children);
+    });
+    function branch(path, depth) {
+      return (byParent.get(path) || []).slice().sort(function (a, b) {
+        return Number(b.directory) - Number(a.directory) || a.path.localeCompare(b.path, 'zh-CN', { numeric: true });
+      }).map(function (item) {
+        var label = Projects.basename(item.path), attr = esc(item.path), open = !collapsed.has(item.path);
+        var indent = Math.min(5, depth);
+        return '<div class="project-tree-row" style="--directory-indent:' + indent + '">' +
+          '<button type="button" class="project-node" data-path="' + attr + '"' + (item.directory ? ' aria-expanded="' + open + '"' : '') +
+          ' title="' + attr + '"><span class="project-caret" aria-hidden="true">' + (item.directory ? svg('chevron') : '') + '</span>' +
+          svg(item.directory ? 'folder' : 'file-code') + '<span>' + esc(label) + '</span>' +
+          (project.entry === item.path ? '<small>入口</small>' : '') + '</button>' +
+          '<button type="button" class="icon-btn" data-node-menu="' + attr + '" aria-label="' + esc(label) + ' 的操作">' +
+          svg('more') + '</button></div>' + (item.directory && open ? branch(item.path, depth + 1) : '');
+      }).join('');
+    }
+    tree.innerHTML = branch('', 0);
+  }
+  async function reload() {
+    var latest = await Projects.request('tree', params.id);
+    if (disposed) return;
+    project = latest;
+    heading.textContent = latest.name;
+    entryLabel.textContent = latest.entry || '当前未设置';
+    entryLabel.title = latest.entry;
+    render();
+  }
+  async function destination(current, copy) {
+    var options = [{ label: '工程根目录', value: '' }].concat(project.nodes.filter(function (node) {
+      return node.directory && node.path !== current && !node.path.startsWith(current + '/');
+    }).map(function (node) { return { label: node.path, value: node.path }; }));
+    var folder = await sheet(copy ? '复制到文件夹' : '移动到文件夹', options);
+    if (folder == null || disposed) return null;
+    var name = Projects.basename(current);
+    if (copy && folder === Projects.parent(current)) {
+      name = await inputBox('副本名称', '副本-' + name, '文件或目录名');
+      if (!name || disposed) return null;
+      if (name.includes('/')) throw new Error('请填写单个名称。');
+    }
+    return Projects.join(folder, name);
+  }
+  function openFile(path) { Nav.go('editor', { name: path, mode: 'edit', project: params.id }); }
+  async function makeFolder(folder) {
+    var name = await inputBox('新建文件夹', '', '文件夹名称');
+    if (!name || disposed) return;
+    if (name.includes('/')) throw new Error('请填写单个文件夹名称。');
+    await Projects.request('mkdir', params.id, Projects.join(folder, name));
+    collapsed.delete(folder);
+  }
+  async function nodeMenu(path, trigger) {
+    var node = project.nodes.find(function (item) { return item.path === path; });
+    if (!node) return;
+    var options = node.directory ? [
+      { ico: 'file-plus', label: '新建文件', value: 'file' }, { ico: 'folder-plus', label: '新建文件夹', value: 'folder' }
+    ] : [{ ico: 'file-code', label: '设为入口文件', value: 'entry' }];
+    var action = await popover(options.concat([
+      { ico: 'pencil', label: '重命名', value: 'rename' }, { ico: 'folder', label: '移动', value: 'move' },
+      { ico: 'copy', label: '复制', value: 'copy' }, { ico: 'trash', label: '删除', value: 'delete' }
+    ]), trigger);
+    if (!action || disposed) return;
+    if (action === 'file') {
+      if (await Projects.newFile(params.id, path)) collapsed.delete(path);
+      return;
+    }
+    if (action === 'folder') return makeFolder(path);
+    if (action === 'delete') {
+      if (await confirmBox('删除「' + Projects.basename(path) + '」及其内容？', '删除') && !disposed) {
+        await Projects.request('delete', params.id, path);
+      }
+      return;
+    }
+    if (action === 'entry') return Projects.request('entry', params.id, path);
+    var target;
+    if (action === 'rename') {
+      var name = await inputBox('重命名', Projects.basename(path), '新名称');
+      if (!name || disposed) return;
+      if (name.includes('/')) throw new Error('请填写单个名称。');
+      target = Projects.join(Projects.parent(path), name);
+    } else target = await destination(path, action === 'copy');
+    if (target && target !== path && !disposed) {
+      await Projects.request(action === 'copy' ? 'copy' : 'move', params.id, path, target);
+      collapsed.delete(Projects.parent(target));
+    }
+  }
+  el.addEventListener('click', async function (event) {
+    var button = event.target.closest('button');
+    if (!button) return;
+    var action = button.dataset.projectAction;
+    if (action === 'back') return Nav.back();
+    if (!project || busy) return;
+    var path = button.dataset.path, menu = button.dataset.nodeMenu;
+    if (path) {
+      if (!button.hasAttribute('aria-expanded')) return openFile(path);
+      if (collapsed.has(path)) collapsed.delete(path); else collapsed.add(path);
+      params.collapsed = Array.from(collapsed);
+      render();
+      return;
+    }
+    busy = true;
+    try {
+      if (menu) await nodeMenu(menu, button);
+      else if (action === 'file') await Projects.newFile(params.id, '');
+      else if (action === 'folder') await makeFolder('');
+      else if (action === 'entry') {
+        var files = project.nodes.filter(function (node) { return !node.directory; });
+        if (!files.length) return toast('请先添加工程文件');
+        var entry = await sheet('设置工程入口', files.map(function (node) {
+          return { label: node.path, value: node.path, current: node.path === project.entry };
+        }));
+        if (entry && !disposed) await Projects.request('entry', params.id, entry);
+      } else if (action === 'export') {
+        await Projects.request('export', params.id);
+        return;
+      }
+      if (!disposed) await reload();
+    } catch (error) { Projects.label(error); }
+    finally { busy = false; }
+  });
+  el.__cleanup = function () { disposed = true; };
+  Projects.request('open', params.id).then(reload).catch(function (error) {
+    if (!disposed) tree.textContent = error.message;
+  });
+};

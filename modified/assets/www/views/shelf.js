@@ -45,7 +45,8 @@
       '<div class="workspace-shortcuts">' +
       '<button type="button" data-act="create">' + svg('file-plus') + '<span><strong>新建文件</strong><small>创建代码或文稿</small></span></button>' +
       '<button type="button" data-act="import">' + svg('download') + '<span><strong>导入文件</strong><small>从设备选择文件</small></span></button>' +
-      '<button type="button" class="shelf-read-shortcut" data-act="read">' + svg('book-open') + '<span><strong>阅读</strong><small>打开阅读器</small></span></button></div>' +
+      '<button type="button" class="shelf-read-shortcut" data-act="read">' + svg('book-open') + '<span><strong>阅读</strong><small>打开阅读器</small></span></button>' +
+      '<button type="button" data-act="projects">' + svg('folder-code') + '<span><strong>工程管理</strong><small>管理代码工程</small></span></button></div>' +
       '<section class="shelf-recent" hidden><h2>最近打开</h2><div class="shelf-recent-list"></div></section>' +
       '<section class="shelf-recent shelf-reading" hidden><div class="workspace-section"><h2>最近阅读</h2>' +
       '<button type="button" class="t-text" data-act="clear-reading">清理</button></div>' +
@@ -306,6 +307,7 @@
     function perform(act, anchor) {
       if (act === 'create') return Nav.go('create');
       if (act === 'read') return openReadPicker(anchor);
+      if (act === 'projects') return Nav.go('projects');
       if (act === 'more') {
         return popover([
           { ico: 'book-open', label: '阅读', value: 'read' },
