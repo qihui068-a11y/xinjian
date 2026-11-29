@@ -39,6 +39,22 @@
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(warmupMotion);
   else setTimeout(warmupMotion, 16);
 
+  window.__xjExternalHome = function () {
+    var current = $app.firstElementChild;
+    var entry = Nav.stack[Nav.stack.length - 1];
+    function goHome() {
+      if ($app.firstElementChild !== current) return;
+      Back.closeOverlays(entry.layer);
+      Nav.tab('home');
+    }
+    if (current && current.__leaveForTab) current.__leaveForTab(goHome, true);
+    else goHome();
+  };
+  window.__xjReaderVolume = function (direction) {
+    var current = $app.firstElementChild;
+    if (!$app.inert && current && current.__readerVolume) current.__readerVolume(direction);
+  };
   Nav.render();
+  NativeActions.call('ready');
   AppUpdate.start();
   if (window.Logs) Logs.init();

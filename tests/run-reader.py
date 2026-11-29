@@ -73,6 +73,14 @@ def mobile_page(browser):
       window.readerExports = [];
       window.readerChunks = [];
       window.readerCancelled = [];
+      window.readerActions = [];
+      window.XinJianActions = {
+        ready() { readerActions.push(['ready']); },
+        reading(brightness, volume) { readerActions.push(['reading', brightness, volume]); },
+        endReader() { readerActions.push(['endReader']); },
+        openQQ() { readerActions.push(['qq']); __xjQQOpened(false); },
+        saveQQImage() { readerActions.push(['qr']); __xjQQSaved(true); }
+      };
       window.XinJianBridge = {
         list: () => JSON.stringify([...files].map(([name, bytes]) => ({
           name, size: atob(bytes).length, mtime: 0
@@ -147,8 +155,15 @@ def mobile_page(browser):
 
 def choose(page, topic, value):
     page.get_by_role('button', name='设置', exact=True).click()
-    page.get_by_role('dialog', name='阅读设置').get_by_role('button', name=re.compile('^' + topic)).click()
-    page.get_by_role('dialog', name=topic).get_by_role('button', name=value, exact=True).click()
+    panel = page.get_by_role('dialog', name='阅读设置')
+    if topic in ('字号', '行距'):
+        field = panel.locator('[data-pref=' + ('size' if topic == '字号' else 'line') + ']')
+        field.evaluate("(el, value) => { el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); }",
+                       value)
+    else:
+        panel.get_by_label(topic, exact=True).select_option(label=value)
+    panel.get_by_role('button', name='关闭', exact=True).click()
+    page.locator('.reader-settings-sheet').wait_for(state='detached')
 
 
 def options(page, label):
@@ -194,14 +209,14 @@ def test_text(page):
     expect(footer).to_be_visible()
     assert abs(scroll.evaluate('(el) => el.scrollTop') - end) < 2
     scroll.evaluate('(el) => el.scrollTop = 0')
-    choose(page, '字号', '24 px')
+    choose(page, '字号', '24')
     expect(body).to_have_css('font-size', '24px')
-    choose(page, '行距', '宽松')
+    choose(page, '行距', '2.05')
     expect(body).to_have_css('line-height', '49.2px')
-    choose(page, '阅读主题', '暖色')
+    choose(page, '阅读主题', '暖纸')
     expect(page.locator('.reader-view')).to_have_css('background-color', 'rgb(246, 237, 220)')
-    choose(page, '阅读主题', '深色')
-    expect(page.locator('.reader-view')).to_have_css('background-color', 'rgb(18, 18, 18)')
+    choose(page, '阅读主题', '纯黑')
+    expect(page.locator('.reader-view')).to_have_css('background-color', 'rgb(0, 0, 0)')
     choose(page, '阅读模式', '分页')
     page.get_by_role('button', name='下一页', exact=True).click()
     page.wait_for_function("document.querySelector('.reader-scroll').scrollTop > 0")
@@ -265,13 +280,19 @@ def test_text(page):
     close_reader(page)
     long = page.evaluate("""async () => {
       const book = await Books.textBook('超长.txt', 'auto', () => true);
+      const indexed = readerChunks.filter(chunk => chunk[0] === '超长.txt').length;
+      const middle = book.sections.findIndex(section => section.offset <= 262143 && section.offset + section.length > 262143);
+      const section = book.sections[middle];
       return {
-        clean: book.sections.some(section => section.text.includes('中')),
+        clean: book.text(middle).includes('中'),
+        indexed,
         chunks: readerChunks.filter(chunk => chunk[0] === '超长.txt').length,
-        lengths: book.sections.map(section => section.text.length)
+        lengths: book.sections.map(section => section.length),
+        compact: !Object.keys(section).includes('text')
       };
     }""")
-    assert long['clean'] and long['chunks'] == 3 and max(long['lengths']) <= 12000
+    assert long['clean'] and long['compact'] and long['indexed'] == 3 and long['chunks'] <= 5
+    assert max(long['lengths']) <= 12000
     print('PASS UTF-8 BOM, UTF-16 LE/BE, manual GB18030, empty, invalid and multi-chunk TXT')
 
 
@@ -310,6 +331,237 @@ def test_epub(page, fetches):
     close_reader(page)
     assert not fetches
     print('PASS EPUB metadata, chapters, nav/NCX fallback, local image and inert markup')
+
+
+def test_reader_093(page):
+    text = page.locator('.reader-content')
+    scroll = page.locator('.reader-scroll')
+    page.evaluate("""() => {
+      Books.save('长篇.TXT', { index: 0, fraction: .24, textOffset: null,
+        bookmarks: [{ index: 0, fraction: .12, title: '旧版书签' }] });
+    }""")
+    open_file(page, '长篇.TXT')
+    expect(text).to_contain_text('信笺阅读')
+    assert scroll.evaluate('el => el.scrollTop > 0')
+    assert page.evaluate("Books.record('长篇.TXT').bookmarks[0].title") == '旧版书签'
+    offset = page.evaluate("ReaderTools.visible(document.querySelector('.reader-content'), document.querySelector('.reader-scroll'))")
+    assert offset > 0
+    choose(page, '字号', '29')
+    saved_offset = page.evaluate("Books.record('长篇.TXT').textOffset")
+    assert saved_offset == offset, (saved_offset, offset)
+    shown = """offset => {
+      const text = document.querySelector('.reader-content'), scroll = document.querySelector('.reader-scroll');
+      const range = ReaderTools.range(text, offset, offset + 1), box = scroll.getBoundingClientRect();
+      return range.getBoundingClientRect().top >= box.top - 1 && range.getBoundingClientRect().top < box.top + 150;
+    }"""
+    assert page.evaluate(shown, offset)
+    page.set_viewport_size({'width': 700, 'height': 420})
+    page.wait_for_function(shown, arg=offset)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.wait_for_function(shown, arg=offset)
+
+    page.get_by_role('button', name='设置', exact=True).click()
+    settings = page.get_by_role('dialog', name='阅读设置')
+    settings.get_by_label('亮度跟随系统').uncheck()
+    settings.locator('[data-pref=brightness]').evaluate("""el => {
+      el.value = 37; el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    assert page.evaluate("readerActions.some(action => action[0] === 'reading' && action[1] === 37)")
+    settings.get_by_role('button', name='恢复默认设置').click()
+    assert page.evaluate("readerActions.filter(action => action[0] === 'reading').at(-1)[1]") == -1
+    expect(text).to_have_css('font-size', '18px')
+    settings.get_by_role('button', name='关闭', exact=True).click()
+
+    options(page, '全书搜索')
+    search = page.get_by_role('dialog', name='全书搜索')
+    search.get_by_label('搜索关键词').fill('把位置记在这里')
+    search.get_by_role('button', name='搜索', exact=True).click()
+    result = search.locator('[data-hit]')
+    expect(result.locator('mark')).to_have_text('把位置记在这里')
+    result.click()
+    expect(text.locator('[data-reader-mark=search]')).to_have_text('把位置记在这里')
+    expect(text).to_contain_text('第二章 归来')
+    page.get_by_role('button', name='关闭搜索结果').click()
+    expect(text.locator('[data-reader-mark=search]')).to_have_count(0)
+
+    def select_quote():
+        text.evaluate("""node => {
+          const start = node.textContent.indexOf('把位置记在这里');
+          getSelection().removeAllRanges();
+          getSelection().addRange(ReaderTools.range(node, start, start + 7));
+        }""")
+
+    select_quote()
+    page.get_by_role('button', name='划线', exact=True).click()
+    expect(text.locator('[data-reader-mark=note]')).to_have_text('把位置记在这里')
+    select_quote()
+    page.get_by_role('button', name='添加笔记', exact=True).click()
+    note = page.get_by_role('dialog', name='添加阅读笔记')
+    note.get_by_role('textbox').fill('继续记录')
+    note.get_by_role('button', name='确定', exact=True).click()
+    select_quote()
+    page.get_by_role('button', name='摘录', exact=True).click()
+    assert page.evaluate("Books.record('长篇.TXT').annotations.length") == 3
+    choose(page, '字号', '32')
+    expect(text.locator('[data-reader-mark=note]')).to_have_text('把位置记在这里')
+    close_reader(page)
+    assert page.evaluate("readerActions.at(-1)[0]") == 'endReader'
+    open_file(page, '长篇.TXT')
+    expect(text.locator('[data-reader-mark=note]')).to_have_text('把位置记在这里')
+    options(page, '阅读笔记')
+    notes = page.get_by_role('dialog', name='阅读笔记')
+    expect(notes).to_contain_text('继续记录')
+    notes.locator('[data-note-edit="1"]').click()
+    edit = page.get_by_role('dialog', name='编辑阅读笔记')
+    edit.get_by_role('textbox').fill('已修订')
+    edit.get_by_role('button', name='确定', exact=True).click()
+    expect(notes).to_contain_text('已修订')
+    notes.locator('[data-note-delete="0"]').click()
+    page.get_by_role('alertdialog').get_by_role('button', name='删除', exact=True).click()
+    expect(notes.locator('[data-note-jump]')).to_have_count(2)
+    notes.locator('[data-note-jump]').first.click()
+    expect(text).to_contain_text('把位置记在这里')
+    assert page.evaluate("Books.stats('长篇.TXT').total") > 0
+    close_reader(page)
+
+    open_file(page, '惊喜.EPUB')
+    expect(text).to_contain_text('第二章正文')
+    choose(page, '阅读模式', '分页')
+    choose(page, '翻页效果', '无动画')
+    for _ in range(3):
+        page.get_by_role('button', name='上一页').click()
+        expect(text).to_contain_text('安全正文')
+        page.get_by_role('button', name='下一页').click()
+        expect(text).to_contain_text('第二章正文')
+    options(page, '全书搜索')
+    search.get_by_label('搜索关键词').fill('正文')
+    search.get_by_role('button', name='搜索', exact=True).click()
+    expect(search.locator('[data-hit]')).to_have_count(3)
+    search.locator('[data-hit]').first.click()
+    expect(text).to_contain_text('安全正文')
+    page.get_by_role('button', name='下一个搜索结果').click()
+    expect(text.locator('[data-reader-mark=search]')).to_have_text('正文')
+    page.get_by_role('button', name='下一个搜索结果').click()
+    expect(text).to_contain_text('第二章正文')
+    page.get_by_role('button', name='上一个搜索结果').click()
+    expect(text).to_contain_text('安全正文')
+    close_reader(page)
+    search_cancelled = page.evaluate("""async () => {
+      let calls = 0, active = true;
+      const book = { sections: new Array(1000), text: () => { calls++; return 'needle here'; } };
+      const task = ReaderTools.search(book, 'needle', () => active);
+      setTimeout(() => { active = false; }, 0);
+      const found = await task;
+      return calls > 0 && calls < 1000 && found.total === calls;
+    }""")
+    assert search_cancelled
+    print('PASS legacy progress, font reflow, orientation, brightness bridge, search/navigation/cancellation, annotations and reading time')
+
+
+def test_community(page):
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin='https://xj.test')
+    page.get_by_role('button', name='小家', exact=True).click()
+    assert page.locator('[data-act=officialQQ]').evaluate(
+        "row => row.previousElementSibling.dataset.act === 'about' && row.nextElementSibling.dataset.act === 'sponsor'")
+    page.locator('[data-act=officialQQ]').click()
+    panel = page.get_by_role('dialog', name='官方QQ群')
+    expect(panel).to_contain_text('1104441634')
+    expect(panel).to_contain_text('信笺 官方直营旗舰群')
+    page.wait_for_function("document.querySelector('.qq-qr img').naturalWidth === 720")
+    for dark in (False, True):
+        page.evaluate("dark => applyTheme(dark)", dark)
+        expect(panel.locator('.qq-qr')).to_have_css('background-color', 'rgb(250, 250, 250)')
+    panel.get_by_role('button', name='复制群号').click()
+    expect(page.locator('.toast')).to_contain_text('已复制群号')
+    assert page.evaluate('navigator.clipboard.readText()') == '1104441634'
+    panel.get_by_role('button', name='保存二维码').click()
+    expect(page.locator('.toast')).to_contain_text('二维码已保存')
+    panel.get_by_role('button', name='前往 QQ').click()
+    expect(page.locator('.toast')).to_contain_text('无法打开 QQ')
+    page.evaluate('__xjBack()')
+    expect(panel).to_have_count(0)
+    page.get_by_role('button', name='书架', exact=True).click()
+    page.evaluate('__xjExternalHome()')
+    assert page.evaluate("Nav.stack.at(-1).name") == 'home'
+    page.get_by_role('button', name='书架', exact=True).click()
+    print('PASS community placement, both themes, copying, saving, QQ fallback and external route')
+
+
+def test_gestures_and_large_text(page):
+    page.emulate_media(reduced_motion='no-preference')
+    page.evaluate("""() => {
+      Anim.setEnabled(true);
+      Books.saveSettings(Object.assign({}, Books.defaults, { mode: 'page', effect: 'curl' }));
+      Books.save('长篇.TXT', { index: 0, fraction: 0, anchor: '', textOffset: 0 });
+    }""")
+    open_file(page, '长篇.TXT')
+    expect(page.locator('.reader-content')).to_contain_text('信笺阅读')
+    cdp = page.context.new_cdp_session(page)
+
+    def touch(kind, x=None):
+        cdp.send('Input.dispatchTouchEvent', {
+            'type': kind,
+            'touchPoints': [] if x is None else [{'x': x, 'y': 275}],
+        })
+
+    touch('touchStart', 290)
+    touch('touchMove', 270)
+    page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
+    touch('touchEnd')
+    page.wait_for_function("!document.querySelector('.reader-content').style.transform")
+    assert page.locator('.reader-scroll').evaluate('el => el.scrollTop') == 0
+
+    touch('touchStart', 290)
+    touch('touchMove', 125)
+    page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
+    touch('touchEnd')
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollTop > 0")
+    choose(page, '翻页效果', '平滑滑动')
+    touch('touchStart', 290)
+    touch('touchMove', 235)
+    page.wait_for_function("document.querySelector('.reader-content').style.transform.startsWith('translateX')")
+    touch('touchEnd')
+    page.emulate_media(reduced_motion='reduce')
+    page.wait_for_function("!Anim.enabled()")
+    touch('touchStart', 290)
+    touch('touchMove', 125)
+    assert not page.locator('.reader-content').evaluate('el => el.style.transform')
+    touch('touchEnd')
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    paused = page.evaluate("Books.stats('长篇.TXT').total")
+    page.wait_for_timeout(350)
+    assert page.evaluate("Books.stats('长篇.TXT').total") == paused
+    page.evaluate("""() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    close_reader(page)
+
+    benchmark = page.evaluate("""async () => {
+      const original = window.XinJianBridge, size = 20 * 1024 * 1024;
+      const bytes = btoa('x'.repeat(256 * 1024));
+      let reads = 0, ticks = 0, largest = 0;
+      window.XinJianBridge = { bookSize: () => size, bookChunk(name, start, count) {
+        reads++;
+        largest = Math.max(largest, count);
+        return count === 256 * 1024 ? bytes : btoa('x'.repeat(count));
+      }};
+      const clock = setInterval(() => ticks++, 0), started = performance.now();
+      try {
+        const book = await Books.textBook('20MB.txt', 'auto', () => true);
+        const scanned = reads, last = book.sections.length - 1;
+        const lazy = book.sections.every(section => !Object.keys(section).includes('text'));
+        const lastText = book.text(last);
+        return { scanned, reads, largest, ticks, lazy, lastLength: lastText.length, elapsed: performance.now() - started };
+      } finally { clearInterval(clock); window.XinJianBridge = original; }
+    }""")
+    assert benchmark['scanned'] == 80 and benchmark['reads'] <= 82 and benchmark['largest'] == 256 * 1024
+    assert benchmark['ticks'] >= 10 and benchmark['lazy'] and benchmark['lastLength'] > 0
+    assert benchmark['elapsed'] < 20000, benchmark
+    print('PASS finger-follow curl and slide, return, reduced motion, background timing, and 20 MiB bounded TXT')
 
 
 def test_shelf(page):
@@ -362,6 +614,9 @@ with sync_playwright() as playwright:
     try:
         test_text(page)
         test_epub(page, external_fetches)
+        test_reader_093(page)
+        test_community(page)
+        test_gestures_and_large_text(page)
         test_shelf(page)
     finally:
         browser.close()

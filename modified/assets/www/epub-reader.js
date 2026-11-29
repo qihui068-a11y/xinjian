@@ -54,10 +54,22 @@ var EpubReader = (function () {
     if (!archive || !entry) throw new Error('请在 Android 应用中打开 EPUB。');
     if (!archive(name)) throw new Error('EPUB 已损坏、不完整或超出读取限制。');
 
-    function documentAt(path) {
+    var chapterSources = new Map();
+    function documentAt(path, cache) {
+      var previous = cache && chapterSources.get(path);
+      if (previous) {
+        chapterSources.delete(path);
+        chapterSources.set(path, previous);
+        return parse(previous);
+      }
       var encoded = entry(name, path, '');
       if (encoded === null) throw new Error('此 EPUB 缺少可读取的章节或目录。');
-      return parse(Books.decode(Books.bytes(encoded), 'auto').text);
+      var xml = Books.decode(Books.bytes(encoded), 'auto').text;
+      if (cache) {
+        chapterSources.set(path, xml);
+        if (chapterSources.size > 2) chapterSources.delete(chapterSources.keys().next().value);
+      }
+      return parse(xml);
     }
 
     var container = documentAt('META-INF/container.xml');
@@ -123,7 +135,7 @@ var EpubReader = (function () {
 
     function chapter(index, onUrl, onLink) {
       var section = sections[index];
-      var doc = documentAt(section.path);
+      var doc = documentAt(section.path, !!onUrl);
       var body = elements(doc, 'body')[0];
       if (!body) throw new Error('此章节缺少正文。');
       var out = document.createDocumentFragment(), images = 0, imageBytes = 0, visited = 0;
@@ -147,7 +159,7 @@ var EpubReader = (function () {
           parent.appendChild(marker);
         }
         if (tag === 'img') {
-          addImage(node, parent);
+          if (onUrl) addImage(node, parent);
           return;
         }
         var output = parent;
@@ -160,7 +172,7 @@ var EpubReader = (function () {
             output = document.createElement('button');
             output.type = 'button';
             output.className = 'reader-link';
-            output.onclick = function () { onLink(sectionIndexes.get(target.path), target.anchor); };
+            if (onLink) output.onclick = function () { onLink(sectionIndexes.get(target.path), target.anchor); };
             parent.appendChild(output);
           }
         }
@@ -190,7 +202,8 @@ var EpubReader = (function () {
     return {
       title: label(metadata && elements(metadata, 'title')[0], name),
       author: label(metadata && elements(metadata, 'creator')[0], ''),
-      sections: sections, toc: toc, chapter: chapter
+      sections: sections, toc: toc, chapter: chapter,
+      text: function (index) { return chapter(index).textContent; }
     };
   }
 

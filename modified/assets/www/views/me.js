@@ -24,14 +24,17 @@
       rowHtml('backup', 'download', '备份', '') +
       rowHtml('settings', 'gear', '设置', '') + '</div><div class="rows">' +
       rowHtml('about', 'info', '关于', '') +
+      rowHtml('officialQQ', 'users', '官方QQ群', '') +
       rowHtml('sponsor', 'cup', '赞助', '') +
       '</div>' +
       '</div>';
 
     var themeBtn = ThemeReveal.attach(el.querySelector('[data-theme-btn]'));
+    var community;
     el.__cleanup = function () {
       if (themeBtn) themeBtn.destroy();
       themeBtn = null;
+      if (community) community.dispose();
     };
 
     el.addEventListener('click', function (e) {
@@ -42,6 +45,7 @@
       if (act === 'settings') return Nav.go('settings');
       if (act === 'backup') return Nav.go('backup');
       if (act === 'about') return Nav.go('about');
+      if (act === 'officialQQ') { community = showOfficialQQ(el, a); return; }
       if (act === 'sponsor') return Nav.go('sponsor');
       if (act === 'avatar') {
         inputBox('昵称', Profile.get().nick, '例如：阿晚').then(function (v) {
@@ -67,6 +71,54 @@
         return;
       }
     });
+  };
+
+  function showOfficialQQ(owner, trigger) {
+    var number = '1104441634', qr = 'community/qq-qr.jpg';
+    var panel = FeatureSheet.open(owner, trigger, '官方QQ群',
+      '<div class="qq-details"><img class="qq-avatar" src="community/qq-avatar.png" alt="信笺头像">' +
+      '<div><strong>信笺 官方直营旗舰群</strong><small>群号 ' + number + '</small></div></div>' +
+      '<div class="qq-qr"><img src="' + qr + '" alt="群号 ' + number + ' 的 QQ 群二维码"></div>' +
+      '<p class="qq-description">交流使用心得、反馈问题、了解开发进度</p>' +
+      '<div class="qq-actions"><button type="button" data-qq="copy">复制群号</button>' +
+      '<button type="button" data-qq="save">保存二维码</button>' +
+      '<button type="button" data-qq="open">前往 QQ</button></div>', 'qq-sheet');
+    panel.body.addEventListener('click', async function (event) {
+      var button = event.target.closest('[data-qq]');
+      if (!button) return;
+      if (button.dataset.qq === 'copy') {
+        if (NativeActions.available('copyQQNumber')) NativeActions.call('copyQQNumber');
+        else window.__xjQQCopied(await NativeActions.copy(number));
+        return;
+      }
+      if (button.dataset.qq === 'open') {
+        if (NativeActions.available('openQQ')) NativeActions.call('openQQ');
+        else window.__xjQQOpened(false);
+        return;
+      }
+      if (NativeActions.available('saveQQImage')) {
+        button.disabled = true;
+        NativeActions.call('saveQQImage');
+      } else {
+        var link = document.createElement('a');
+        link.href = qr;
+        link.download = '信笺官方QQ群-' + number + '.jpg';
+        link.click();
+      }
+    });
+    return panel;
+  }
+
+  window.__xjQQSaved = function (saved) {
+    var button = document.querySelector('.qq-sheet [data-qq=save]');
+    if (button) button.disabled = false;
+    toast(saved ? '二维码已保存到相册' : '保存二维码失败，请检查存储权限');
+  };
+  window.__xjQQCopied = function (copied) {
+    toast(copied ? '已复制群号' : '复制失败，群号为 1104441634');
+  };
+  window.__xjQQOpened = function (opened) {
+    toast((opened ? '请在 QQ 搜索群号 ' : '无法打开 QQ，可使用群号 ') + '1104441634');
   };
 
 

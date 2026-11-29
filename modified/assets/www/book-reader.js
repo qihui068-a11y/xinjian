@@ -6,6 +6,9 @@ var Books = (function () {
   var LIMIT = 64 * 1024 * 1024;
   var SEGMENT = 12000;
   var KEY = 'xj:reader:v1';
+  var DEFAULTS = { size: 18, line: 1.75, theme: 'system', mode: 'scroll', font: 'system',
+    tracking: 0, paragraph: .85, margin: 20, brightness: -1, effect: 'slide',
+    volume: false, auto: false, speed: 36 };
   var ENCODINGS = [['auto', '自动识别'], ['utf-8', 'UTF-8'], ['utf-16le', 'UTF-16 LE'],
     ['utf-16be', 'UTF-16 BE'], ['gb18030', 'GBK / GB18030']];
 
@@ -29,7 +32,10 @@ var Books = (function () {
   var state = readState();
 
   function saveState() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (error) {}
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      return true;
+    } catch (error) { return false; }
   }
 
   function key(name) { return 'bookcase/' + String(name).trim(); }
@@ -39,9 +45,12 @@ var Books = (function () {
   }
 
   function save(name, changes) {
-    var id = key(name);
-    state.books[id] = Object.assign({}, record(name), changes);
-    saveState();
+    var id = key(name), previous = state.books[id];
+    state.books[id] = Object.assign({}, previous, changes);
+    if (saveState()) return true;
+    if (previous) state.books[id] = previous;
+    else delete state.books[id];
+    return false;
   }
 
   function rename(oldName, newName) {
@@ -57,8 +66,28 @@ var Books = (function () {
     saveState();
   }
 
-  function settings() { return Object.assign({ size: 18, line: 1.75, theme: 'system', mode: 'scroll' }, state.settings); }
+  function settings() { return Object.assign({}, DEFAULTS, state.settings); }
   function saveSettings(values) { state.settings = values; saveState(); }
+
+  function localDay(date) { return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-'); }
+  function minutesRecord(old, start, end) {
+    old = old || {};
+    var ended = new Date(end), today = localDay(ended);
+    var midnight = new Date(ended.getFullYear(), ended.getMonth(), ended.getDate());
+    var elapsed = Math.max(0, end - start);
+    return { day: today, today: (today === old.day ? old.today || 0 : 0) + Math.max(0, end - Math.max(start, midnight)),
+      total: (old.total || 0) + elapsed };
+  }
+  function addTime(name, start, end) {
+    if (end <= start) return;
+    var previous = state.stats;
+    state.stats = minutesRecord(state.stats, start, end);
+    if (!save(name, { stats: minutesRecord(record(name).stats, start, end) })) state.stats = previous;
+  }
+  function stats(name) {
+    var data = (name ? record(name).stats : state.stats) || {};
+    return { today: data.day === localDay(new Date()) ? data.today || 0 : 0, total: data.total || 0 };
+  }
 
   function clearRecent() {
     Object.keys(state.books).forEach(function (id) { delete state.books[id].openedAt; });
@@ -154,12 +183,13 @@ var Books = (function () {
     return { text: new TextDecoder(encoding, { fatal: true }).decode(sample), encoding: encoding };
   }
 
-  function segmenter() {
+  function segmenter(compact) {
     var sections = [], toc = [];
     var heading = '正文', partial = '', body = '', offset = 0, start = 0;
 
     function flush() {
-      if (body) sections.push({ title: heading, text: body, offset: start });
+      if (body) sections.push(compact ? { title: heading, length: body.length, offset: start } :
+        { title: heading, text: body, offset: start });
       body = '';
       start = offset;
     }
@@ -202,47 +232,109 @@ var Books = (function () {
       end: function () {
         write(partial, true);
         flush();
-        if (!sections.length) sections.push({ title: '正文', text: '', offset: 0 });
+        if (!sections.length) sections.push(compact ? { title: '正文', length: 0, offset: 0 } :
+          { title: '正文', text: '', offset: 0 });
         if (!toc.length || toc[0].index > 0) toc.unshift({ title: '正文', index: 0 });
         return { sections: sections, toc: toc };
       }
     };
   }
 
+  // End every checkpoint at a complete encoded character, so it can be independently decoded.
+  function completeLength(part, encoding) {
+    var length = part.length;
+    if (encoding === 'utf-16le' || encoding === 'utf-16be') {
+      length -= length % 2;
+      var high = part[length - (encoding === 'utf-16le' ? 1 : 2)];
+      return high >= 0xd8 && high <= 0xdb ? length - 2 : length;
+    }
+    if (encoding === 'gb18030') {
+      for (var i = 0; i < length;) {
+        var lead = part[i], next = part[i + 1];
+        var size = lead >= 0x81 && lead <= 0xfe ? (next >= 0x30 && next <= 0x39 ? 4 : 2) : 1;
+        if (i + size > length) return i;
+        i += size;
+      }
+      return length;
+    }
+    var at = length - 1;
+    while (at >= 0 && (part[at] & 0xc0) === 0x80) at--;
+    if (at < 0 || part[at] < 0xc0) return length;
+    var expected = part[at] < 0xe0 ? 2 : part[at] < 0xf0 ? 3 : 4;
+    return length - at < expected ? at : length;
+  }
+
   async function textBook(name, encoding, current) {
-    var size = native('bookSize'), chunk = native('bookChunk'), pieces = segmenter();
+    var size = native('bookSize'), chunk = native('bookChunk'), pieces = segmenter(!!size && !!chunk);
     if (!size || !chunk) {
       var text = await Bridge.read(name);
       pieces.push(text);
-      return Object.assign(pieces.end(), { encoding: 'utf-8', title: name });
+      var fallback = pieces.end();
+      return Object.assign(fallback, { encoding: 'utf-8', title: name, text: function (i) { return fallback.sections[i].text; } });
     }
     var length = size(name);
     if (length < 0) throw new Error('书籍已移动或删除。');
     if (length > LIMIT) throw new Error('书籍超过 64 MiB。');
     var detected = encoding === 'auto' ? 'utf-8' : encoding;
-    var decoder;
-    for (var offset = 0; offset < length; offset += CHUNK) {
+    var checkpoints = [], characters = 0, cache = new Map();
+    for (var offset = 0; offset < length;) {
       if (!current()) return null;
-      var part = bytes(chunk(name, offset, Math.min(CHUNK, length - offset)));
-      if (!decoder) {
-        detected = chooseEncoding(part, encoding);
-        decoder = new TextDecoder(detected, { fatal: true });
-      }
+      var requested = Math.min(CHUNK, length - offset);
       try {
-        var decoded = decoder.decode(part, { stream: offset + part.length < length });
+        var part = bytes(chunk(name, offset, requested));
+        if (part.length !== requested) throw new Error();
+        if (!offset) detected = chooseEncoding(part, encoding);
+        var count = offset + requested < length ? completeLength(part, detected) : requested;
+        if (!count) throw new Error();
+        var decoded = decodedChunk(part.subarray(0, count), offset);
         if (decoded.indexOf('\0') !== -1) throw new Error();
+        if (decoded.length) checkpoints.push({ byte: offset, count: count, char: characters, end: characters + decoded.length });
+        characters += decoded.length;
         pieces.push(decoded);
+        offset += count;
       } catch (error) {
         throw new Error('无法用所选编码读取，请在阅读设置中更换编码。');
       }
-      if ((offset / CHUNK) % 4 === 3) await yieldUi();
+      if (offset < length) await yieldUi();
     }
-    return Object.assign(pieces.end(), { encoding: detected, title: name });
+    var result = pieces.end();
+    result.sections.forEach(function (section, index) {
+      Object.defineProperty(section, 'text', { get: function () { return sectionText(index); } });
+    });
+    return Object.assign(result, { encoding: detected, title: name, text: sectionText });
+
+    function decodedChunk(data, offset) {
+      return new TextDecoder(detected, { fatal: true, ignoreBOM: offset > 0 }).decode(data);
+    }
+
+    function sectionText(index) {
+      var section = result.sections[index], end = section.offset + section.length, output = '';
+      var low = 0, high = checkpoints.length;
+      while (low < high) {
+        var middle = (low + high) >> 1;
+        if (checkpoints[middle].end <= section.offset) low = middle + 1;
+        else high = middle;
+      }
+      for (var position = low; position < checkpoints.length && checkpoints[position].char < end; position++) {
+        var check = checkpoints[position], decoded = cache.get(position);
+        cache.delete(position);
+        if (decoded === undefined) {
+          var data = bytes(chunk(name, check.byte, check.count));
+          if (data.length !== check.count) throw new Error('书籍内容已变化，请重新打开。');
+          decoded = decodedChunk(data, check.byte);
+        }
+        cache.set(position, decoded);
+        if (cache.size > 3) cache.delete(cache.keys().next().value);
+        output += decoded.slice(Math.max(0, section.offset - check.char), end - check.char);
+      }
+      return output;
+    }
   }
 
   return {
     format: format, unsupported: unsupported, record: record, save: save, rename: rename, remove: remove,
-    settings: settings, saveSettings: saveSettings, recent: recent, clearRecent: clearRecent, native: native,
+    settings: settings, defaults: DEFAULTS, saveSettings: saveSettings, recent: recent, clearRecent: clearRecent, native: native,
+    addTime: addTime, stats: stats,
     bytes: bytes, decode: decode, importFile: importFile, exportFile: exportFile, textBook: textBook,
     encodings: ENCODINGS
   };

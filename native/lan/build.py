@@ -23,6 +23,7 @@ def main():
         "ai": ("AiBridge",),
         "crop": ("CropBridge", "CropActivity"),
         "reader": ("BookFiles",),
+        "interactions": ("AppInteractions",),
     }
     parser.add_argument("--component", choices=components, default="lan")
     args = parser.parse_args()

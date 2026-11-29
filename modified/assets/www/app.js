@@ -618,6 +618,13 @@
         if (i >= 0) layers.splice(i, 1);
       },
 
+      closeOverlays: function (base) {
+        var overlays = layers.slice(layers.indexOf(base) + 1).reverse();
+        overlays.forEach(function (layer) {
+          if (layers[layers.length - 1] === layer) closeTop();
+        });
+      },
+
       closeTop: closeTop
     };
   })();

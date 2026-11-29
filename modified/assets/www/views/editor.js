@@ -233,9 +233,10 @@
       if (!disposed && document.activeElement !== ta) ta.focus({ preventScroll: true });
     }
 
-    function leaveWorkspace(continuation) {
-      if (!loaded || leaving) return;
-      if (!stopControl.disabled) return toast('请先停止当前运行');
+    function leaveWorkspace(continuation, external) {
+      if (leaving) return;
+      if (!loaded) { if (external) continuation(); return; }
+      if (!external && !stopControl.disabled) return toast('请先停止当前运行');
       leaving = true;
       (dirty ? save(true) : Promise.resolve(true)).then(function (ok) {
         leaving = false;

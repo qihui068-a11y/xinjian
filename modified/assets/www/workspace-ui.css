@@ -447,6 +447,30 @@ html.anim-off .radar-effects { visibility: hidden; }
 .editor-ime-visible .ide-view .run-panel { max-height: 90%; }
 /* ===================== 选择阅读文件（书架 · 阅读入口） ===================== */
 .read-sheet-header { grid-template-rows: 20px 44px; }
+.mask .feature-sheet { height: 66%; }
+.mask .qq-sheet { height: 60%; }
+.feature-sheet-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 16px max(14px, var(--sys-bottom, 0px));
+}
+.qq-sheet .feature-sheet-body {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.qq-details { display: flex; width: min(100%, 360px); align-items: center; gap: 12px; }
+.qq-details small { display: block; margin-top: 3px; color: var(--workspace-muted); }
+.qq-avatar { width: 44px; height: 44px; border-radius: 50%; }
+.qq-qr {
+  position: relative; flex: none; overflow: hidden; border-radius: 14px;
+  width: min(72vw, 242px, 29dvh); aspect-ratio: 1; background: #fafafa;
+}
+.qq-qr img { position: absolute; max-width: none; width: 133.333%; height: auto; top: -73.704%; left: -17.407%; }
+.qq-description { margin: 0; color: var(--workspace-muted); text-align: center; font-size: var(--fs-footnote); }
+.qq-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 420px); gap: 8px; margin-top: auto; }
+.qq-actions button {
+  min-height: 44px; padding: 4px; border-radius: 14px; background: var(--workspace-surface); color: inherit;
+  font-size: var(--fs-footnote);
+}
+.qq-actions button:disabled { opacity: .5; }
 .read-sheet-bar { grid-row: 2; justify-self: stretch; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
 .read-sheet-bar h1 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--fs-headline); line-height: var(--lh-headline); }
 .read-sheet-body {

@@ -38,6 +38,8 @@
 .field private darkApplied:Ljava/lang/Boolean;
 
 .field private filePathCallback:Landroid/webkit/ValueCallback;
+
+.field private interactions:Ltt/xinjian/cn/AppInteractions;
     .annotation system Ldalvik/annotation/Signature;
         value = {
             "Landroid/webkit/ValueCallback<",
@@ -2627,6 +2629,21 @@
     .line 464
     invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V
 
+    invoke-virtual {p0}, Ltt/xinjian/cn/MainActivity;->getIntent()Landroid/content/Intent;
+
+    move-result-object v0
+
+    invoke-static {v0}, Ltt/xinjian/cn/AppInteractions;->allowsInitialIntent(Landroid/content/Intent;)Z
+
+    move-result v0
+
+    if-nez v0, :initial_intent_allowed
+
+    invoke-virtual {p0}, Ltt/xinjian/cn/MainActivity;->finish()V
+
+    return-void
+
+    :initial_intent_allowed
     const/4 v0, 0x0
 
     .line 468
@@ -2904,6 +2921,16 @@
 
     invoke-virtual {v0, v1}, Landroid/webkit/WebView;->setWebChromeClient(Landroid/webkit/WebChromeClient;)V
 
+    new-instance v1, Ltt/xinjian/cn/AppInteractions;
+
+    invoke-direct {v1, p0, v0}, Ltt/xinjian/cn/AppInteractions;-><init>(Landroid/app/Activity;Landroid/webkit/WebView;)V
+
+    iput-object v1, p0, Ltt/xinjian/cn/MainActivity;->interactions:Ltt/xinjian/cn/AppInteractions;
+
+    const-string v2, "XinJianActions"
+
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
+
     .line 632
     iget-object v0, p0, Ltt/xinjian/cn/MainActivity;->web:Landroid/webkit/WebView;
 
@@ -2925,6 +2952,44 @@
     invoke-direct {p0}, Ltt/xinjian/cn/MainActivity;->askExportPermission()V
 
     return-void
+.end method
+
+.method protected onNewIntent(Landroid/content/Intent;)V
+    .locals 1
+
+    invoke-super {p0, p1}, Landroid/app/Activity;->onNewIntent(Landroid/content/Intent;)V
+
+    iget-object v0, p0, Ltt/xinjian/cn/MainActivity;->interactions:Ltt/xinjian/cn/AppInteractions;
+
+    if-eqz v0, :done
+
+    invoke-virtual {v0, p1}, Ltt/xinjian/cn/AppInteractions;->accept(Landroid/content/Intent;)V
+
+    :done
+    return-void
+.end method
+
+.method public dispatchKeyEvent(Landroid/view/KeyEvent;)Z
+    .locals 1
+
+    iget-object v0, p0, Ltt/xinjian/cn/MainActivity;->interactions:Ltt/xinjian/cn/AppInteractions;
+
+    if-eqz v0, :normal
+
+    invoke-virtual {v0, p1}, Ltt/xinjian/cn/AppInteractions;->volumeKey(Landroid/view/KeyEvent;)Z
+
+    move-result v0
+
+    if-eqz v0, :normal
+
+    return v0
+
+    :normal
+    invoke-super {p0, p1}, Landroid/app/Activity;->dispatchKeyEvent(Landroid/view/KeyEvent;)Z
+
+    move-result v0
+
+    return v0
 .end method
 
 .method protected onDestroy()V
@@ -3007,6 +3072,13 @@
     .line 657
     invoke-super {p0, p1, p2, p3}, Landroid/app/Activity;->onRequestPermissionsResult(I[Ljava/lang/String;[I)V
 
+    iget-object v0, p0, Ltt/xinjian/cn/MainActivity;->interactions:Ltt/xinjian/cn/AppInteractions;
+
+    if-eqz v0, :existing_permission
+
+    invoke-virtual {v0, p1, p3}, Ltt/xinjian/cn/AppInteractions;->onPermission(I[I)V
+
+    :existing_permission
     const/16 p2, 0x3ea
 
     if-lt p1, p2, :cond_5
