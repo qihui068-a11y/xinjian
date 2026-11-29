@@ -25,6 +25,7 @@
       rowHtml('settings', 'gear', '设置', '') + '</div><div class="rows">' +
       rowHtml('about', 'info', '关于', '') +
       rowHtml('officialQQ', 'users', '官方QQ群', '') +
+      rowHtml('partners', 'handshake', '合作者', '') +
       rowHtml('sponsor', 'cup', '赞助', '') +
       '</div>' +
       '</div>';
@@ -46,6 +47,7 @@
       if (act === 'backup') return Nav.go('backup');
       if (act === 'about') return Nav.go('about');
       if (act === 'officialQQ') { community = showOfficialQQ(el, a); return; }
+      if (act === 'partners') return Nav.go('partners');
       if (act === 'sponsor') return Nav.go('sponsor');
       if (act === 'avatar') {
         inputBox('昵称', Profile.get().nick, '例如：阿晚').then(function (v) {

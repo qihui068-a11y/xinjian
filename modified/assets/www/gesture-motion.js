@@ -267,10 +267,10 @@ var GestureMotion = (function () {
     animate(openFrames, 0, 1, options.openDuration || 350);
   }
 
-  function workspaceSheet(mask, close, background, canDrag) {
+  function workspaceSheet(mask, close, background, canDrag, openDuration) {
     sheet(mask, close, {
       handle: mask.querySelector('.sheet-grab'), background: background, shrink: .98,
-      openDuration: 360, closeDuration: 240, rebound: .6, resistance: true, canDrag: canDrag
+      openDuration: openDuration || 360, closeDuration: 240, rebound: .6, resistance: true, canDrag: canDrag
     });
   }
 

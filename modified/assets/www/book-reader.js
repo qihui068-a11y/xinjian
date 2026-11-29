@@ -7,7 +7,7 @@ var Books = (function () {
   var SEGMENT = 12000;
   var KEY = 'xj:reader:v1';
   var DEFAULTS = { size: 18, line: 1.75, theme: 'system', mode: 'scroll', font: 'system',
-    tracking: 0, paragraph: .85, margin: 20, brightness: -1, effect: 'slide',
+    tracking: 0, paragraph: .85, margin: 20, indent: false, brightness: -1, effect: 'slide',
     volume: false, auto: false, speed: 36 };
   var ENCODINGS = [['auto', '自动识别'], ['utf-8', 'UTF-8'], ['utf-16le', 'UTF-16 LE'],
     ['utf-16be', 'UTF-16 BE'], ['gb18030', 'GBK / GB18030']];

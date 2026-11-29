@@ -168,9 +168,9 @@ async function main() {
     })()`);
     await until("document.querySelector('.reader-content')?.textContent.includes('First chapter')");
     for (let i = 0; i < 3; i++) {
-      await run("document.querySelector('.reader-controls [data-act=next]').click()");
+      await run("document.querySelector('.reader-scroll').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
       await until("document.querySelector('.reader-content')?.textContent.includes('Second chapter')");
-      await run("document.querySelector('.reader-controls [data-act=previous]').click()");
+      await run("document.querySelector('.reader-scroll').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
       await until("document.querySelector('.reader-content')?.textContent.includes('First chapter')");
     }
     assert.equal(await run('Boolean(window.deviceInjected)'), false);

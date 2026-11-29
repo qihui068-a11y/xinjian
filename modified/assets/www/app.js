@@ -22,6 +22,10 @@
   var SVG = {
     back: '<path d="M14 5l-7 7 7 7M7 12h13"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
+    handshake: '<path d="m2 13 3-6 4-1 3 1m10 6-3-6-4-1-5 5a1.6 1.6 0 0 0 2.3 2.2l2.2-2 4.9 4.3a1.55 1.55 0 0 1-2 2.4l-2.9-2.4m2.5 2.1-1 1.1a1.55 1.55 0 0 1-2.2.2l-2.4-2.1m2.2 2.1-.7.8a1.55 1.55 0 0 1-2.2.2L5 15.5 3 14m18 0-2.1 1.6"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    font: '<path d="M3 18 8 6l5 12M5 14h6m4 1a3.3 3.3 0 0 1 5.5-2.5V18m0-4.7c-1.6-.6-4.5 0-4.5 2.2 0 2.7 3.6 2.5 4.5.9"/>',
+    'arrow-up-right': '<path d="M7 17 17 7M7 7h10v10"/>',
     send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     homeFill: '<path d="M4 10l8-6 8 6v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',
     meFill: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/>',
@@ -650,7 +654,7 @@
       this.card = null;
       var previous = null;
       if (current && !card && this.motion !== 'tab' &&
-          ['chat', 'cset', 'settings', 'perm', 'update', 'about', 'backup'].indexOf(name) !== -1) {
+          ['chat', 'cset', 'settings', 'perm', 'update', 'about', 'backup', 'partners', 'partner'].indexOf(name) !== -1) {
         previous = current.cloneNode(true);
         var scroller = current.querySelector('.scroll, .chat-list');
         if (scroller) previous.scrollOffset = scroller.scrollTop;

@@ -70,4 +70,4 @@ adb shell "am start -W -a android.intent.action.VIEW -d 'xinjian://open?tab=home
 
 ## WorldWeave
 
-信笺预留了 WorldWeave 的主页调用入口。对方提供的协议前缀为 `worldweave://open?tab=`。主页参数和包名待对方确认，目前入口会提示尚未启用。确认后可在原生层启用指定包名的跳转，并向用户提示无法打开的情况。
+信笺 0.9.4 的「合作者」通过 Android PackageManager 获取目录中登记应用的启动入口。WebView 传递本地合作应用 ID，包名和官网地址由原生层从 APK 内的 `partners.json` 读取。对方提供并验证专用主页协议后，可再补充主页跳转。

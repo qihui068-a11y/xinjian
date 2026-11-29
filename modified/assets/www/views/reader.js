@@ -7,39 +7,46 @@ VIEWS.reader = function (el, params) {
   var preferences = Books.settings();
   var book, index = 0, loadId = 0, disposed = false, ready = false;
   var saveTimer, urls = [], motion = null, gesture = null, layoutPosition = null;
-  var chromeHidden = false, stablePosition = null, dimensions = '', pageCount = 1, pageWidth = 0;
+  var chromeHidden = true, stablePosition = null, dimensions = '', pageCount = 1, pageWidth = 0;
+  var chapters = [], chapterPreview = null;
   var activeSheet, searchId = 0, searchResults, activeResult = -1, activeHit, query = '';
   var fontName = '', readStart = 0, readTimer, autoFrame, autoLast, autoRemainder = 0;
-  var selectionPin, selectionFrame, deferredTurn, nativePreferences, settingsTimer;
+  var selectionPin, selectionFrame, deferredTurn, nativePreferences, nativeReaderDark, settingsTimer, autoPaused = false;
   el.classList.add('reader-view');
   el.innerHTML =
-    '<header class="topbar reader-bar"><button type="button" class="icon-btn" data-act="back" aria-label="返回">' +
-      svg('back') + '</button><div class="reader-book-title"><div class="t-title"></div><small></small></div>' +
-      '<button type="button" class="t-text" data-act="toc">目录</button>' +
-      '<button type="button" class="t-text" data-act="settings">设置</button>' +
-      '<button type="button" class="icon-btn" data-act="more" aria-label="阅读操作">' + svg('more') + '</button></header>' +
+    '<header class="topbar reader-bar reader-chrome"><button type="button" class="icon-btn" data-act="back" aria-label="返回">' +
+      svg('back') + '</button><div class="reader-book-title"><div class="reader-book-line">' +
+      '<strong class="reader-book-name"></strong><span class="reader-author"></span></div><small></small></div></header>' +
     '<div class="scroll reader-scroll" tabindex="0" aria-label="正文" aria-keyshortcuts="Enter">' +
       '<div class="reader-frame"><p class="reader-status" role="status"></p><article class="reader-content"></article></div>' +
       '<div class="reader-page-end" aria-hidden="true"></div></div>' +
     '<div class="reader-selection" hidden role="toolbar" aria-label="所选文字">' +
       '<button type="button" data-act="copyText">复制</button><button type="button" data-act="underline">划线</button>' +
       '<button type="button" data-act="addNote">添加笔记</button><button type="button" data-act="excerpt">摘录</button></div>' +
+    '<footer class="reader-controls reader-chrome"><div class="reader-chapter-name"></div>' +
+      '<div class="reader-chapter-progress"><button type="button" data-act="chapterPrev" disabled>上一章</button>' +
+      '<div class="reader-progress"><input type="range" min="0" value="0" aria-label="章节进度" disabled>' +
+      '<span aria-live="polite"></span><progress max="100" value="0" hidden aria-label="全书阅读进度"></progress></div>' +
+      '<button type="button" data-act="chapterNext" disabled>下一章</button></div>' +
+      '<div class="reader-tool-row">' +
+      '<button type="button" data-act="toc">' + svg('list') + '<span>目录</span></button>' +
+      '<button type="button" data-act="type">' + svg('font') + '<span>字号</span></button>' +
+      '<button type="button" data-act="settings">' + svg('gear') + '<span>设置</span></button></div>' +
     '<div class="reader-find-nav" hidden><button type="button" data-act="findPrev" aria-label="上一个搜索结果">上一处</button>' +
       '<span aria-live="polite"></span><button type="button" data-act="findNext" aria-label="下一个搜索结果">下一处</button>' +
-      '<button type="button" data-act="clearFind" aria-label="关闭搜索结果">×</button></div>' +
-    '<footer class="reader-controls" hidden><button type="button" class="t-text" data-act="previous"></button>' +
-      '<div class="reader-progress"><span></span><progress max="100" value="0" aria-label="阅读进度"></progress></div>' +
-      '<button type="button" class="t-text" data-act="next"></button></footer>';
+      '<button type="button" data-act="clearFind" aria-label="关闭搜索结果">×</button></div></footer>';
 
   var bar = el.querySelector('.reader-bar');
-  var title = el.querySelector('.t-title'), author = el.querySelector('.reader-book-title small');
+  var title = el.querySelector('.reader-book-name'), author = el.querySelector('.reader-author');
+  var chapterTitle = el.querySelector('.reader-book-title small'), chapterName = el.querySelector('.reader-chapter-name');
   var scroll = el.querySelector('.reader-scroll'), frame = el.querySelector('.reader-frame');
   var pageEnd = el.querySelector('.reader-page-end');
   var status = el.querySelector('.reader-status'), content = el.querySelector('.reader-content');
   var controls = el.querySelector('.reader-controls'), progress = controls.querySelector('progress');
-  var positionLabel = controls.querySelector('span');
+  var positionLabel = controls.querySelector('.reader-progress span'), chapterSlider = controls.querySelector('input');
   var selectionMenu = el.querySelector('.reader-selection'), findNav = el.querySelector('.reader-find-nav');
-  var previous = controls.querySelector('[data-act=previous]'), next = controls.querySelector('[data-act=next]');
+  var previous = controls.querySelector('[data-act=chapterPrev]'), next = controls.querySelector('[data-act=chapterNext]');
+  renderChrome();
   var observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateLayout) : null;
   if (observer) { observer.observe(scroll); observer.observe(frame); }
   content.addEventListener('load', function (event) {
@@ -52,11 +59,19 @@ VIEWS.reader = function (el, params) {
     el.dataset.readerTheme = preferences.theme;
     el.dataset.readerMode = preferences.mode;
     el.dataset.readerFont = preferences.font;
+    el.dataset.readerIndent = preferences.indent ? 'true' : 'false';
     el.style.setProperty('--reader-size', preferences.size + 'px');
     el.style.setProperty('--reader-line', preferences.line);
     el.style.setProperty('--reader-tracking', preferences.tracking + 'px');
     el.style.setProperty('--reader-paragraph', preferences.paragraph + 'em');
     el.style.setProperty('--reader-margin', preferences.margin + 'px');
+    var theme = preferences.theme;
+    var dark = theme === 'dark' || theme === 'system' && document.documentElement.classList.contains('dark');
+    if (nativeReaderDark !== dark) {
+      nativeReaderDark = dark;
+      Bridge.theme(dark);
+    }
+    if (activeSheet && activeSheet.panel) activeSheet.panel.dataset.readerTheme = theme;
     var nativeKey = preferences.brightness + ':' + preferences.volume;
     if (nativePreferences !== nativeKey) {
       nativePreferences = nativeKey;
@@ -73,8 +88,7 @@ VIEWS.reader = function (el, params) {
     return maxScroll() ? Math.max(0, Math.min(1, scroll.scrollTop / maxScroll())) : 0;
   }
   function position() {
-    if (layoutPosition) return layoutPosition;
-    return currentPosition();
+    return layoutPosition || stablePosition || currentPosition();
   }
 
   function currentPosition() {
@@ -96,15 +110,39 @@ VIEWS.reader = function (el, params) {
     var fraction = ratio();
     var fits = pages ? pageCount === 1 : !maxScroll();
     var overall = Math.round((index + (index === count - 1 && fits ? 1 : fraction)) / count * 100);
-    var unit = format === 'epub' ? '章' : '段';
-    var label = (index + 1) + ' / ' + count + ' ' + unit;
+    var chapter = currentChapter(), target = chapterPreview == null ? chapter : chapterPreview;
+    var chapterLabel = chapters[target].title;
+    if (chapterTitle.textContent !== chapters[chapter].title) chapterTitle.textContent = chapters[chapter].title;
+    if (chapterName.textContent !== chapterLabel) chapterName.textContent = chapterLabel;
+    var label = (target + 1) + ' / ' + chapters.length + ' 章';
     if (pages) label += ' · ' + (currentPage() + 1) + ' / ' + pageCount + ' 页';
-    positionLabel.textContent = label + ' · ' + overall + '%';
+    if (chapterPreview != null) label = '第 ' + (target + 1) + ' 章 · 约 ' + Math.round(chapters[target].index / count * 100) + '%';
+    else label += ' · ' + overall + '%';
+    if (positionLabel.textContent !== label) positionLabel.textContent = label;
     progress.value = overall;
-    previous.textContent = pages ? '上一页' : '上一' + unit;
-    next.textContent = pages ? '下一页' : '下一' + unit;
-    previous.disabled = index === 0 && (!pages || currentPage() === 0);
-    next.disabled = index === count - 1 && (!pages || currentPage() === pageCount - 1);
+    chapterSlider.max = chapters.length - 1;
+    if (chapterPreview == null) chapterSlider.value = chapter;
+    chapterSlider.setAttribute('aria-valuetext', chapterLabel);
+    chapterSlider.disabled = chapters.length <= 1;
+    previous.disabled = chapter === 0;
+    next.disabled = chapter === chapters.length - 1;
+  }
+
+  function currentChapter() {
+    var low = 0, high = chapters.length;
+    while (low + 1 < high) {
+      var middle = (low + high) >> 1;
+      if (chapters[middle].index <= index) low = middle;
+      else high = middle;
+    }
+    return low;
+  }
+
+  function goChapter(target) {
+    if (!ready || !chapters[target]) return;
+    flushTurn();
+    var item = chapters[target];
+    activate({ index: item.index, anchor: item.anchor, fraction: 0 }, Math.sign(item.index - index));
   }
 
   function persist() {
@@ -214,7 +252,6 @@ VIEWS.reader = function (el, params) {
     ready = true;
     selectionMenu.hidden = true;
     selectionPin = null;
-    controls.hidden = chromeHidden;
     layoutPosition = { index: index, fraction: Number(pin.fraction) || 0, anchor: pin.anchor || '',
       textOffset: pin.textOffset, imageIndex: pin.imageIndex };
     if (!same) { scroll.scrollTop = 0; scroll.scrollLeft = 0; }
@@ -264,13 +301,14 @@ VIEWS.reader = function (el, params) {
     query = '';
     updateFind();
     book = null;
-    controls.hidden = true;
     releaseImages();
     content.textContent = '';
     status.hidden = false;
     status.textContent = '正在打开…';
     title.textContent = name;
     author.textContent = '';
+    chapterTitle.textContent = chapterName.textContent = '';
+    chapterSlider.disabled = previous.disabled = next.disabled = true;
     var current = function () { return !disposed && token === loadId; };
     try {
       // Let the loading state paint before opening a local archive or reading several chunks.
@@ -279,7 +317,11 @@ VIEWS.reader = function (el, params) {
       var active = format === 'epub' ? EpubReader.open(name) : await Books.textBook(name, encoding, current);
       if (!active || !current()) return;
       book = active;
-      title.textContent = book.title;
+      chapters = format === 'txt' ? book.toc : book.sections.map(function (section, i) {
+        return { title: section.title, index: i };
+      });
+      chapterPreview = null;
+      title.textContent = format === 'txt' ? book.title.replace(/\.txt$/i, '') : book.title;
       author.textContent = book.author || '';
       var old = Books.record(name), start = old.index || 0;
       if (old.path) {
@@ -295,14 +337,17 @@ VIEWS.reader = function (el, params) {
   function userPosition() { layoutPosition = null; stablePosition = null; }
 
   function toggleChrome() {
-    if (!ready) return;
-    layoutPosition = position();
-    clearMotion();
     chromeHidden = !chromeHidden;
-    bar.hidden = controls.hidden = chromeHidden;
-    updateFind();
-    updateLayout();
-    persist();
+    if (chromeHidden && controls.contains(document.activeElement)) scroll.focus({ preventScroll: true });
+    renderChrome();
+  }
+
+  function renderChrome() {
+    el.dataset.chrome = chromeHidden ? 'closed' : 'open';
+    [bar, controls].forEach(function (toolbar) {
+      toolbar.inert = chromeHidden;
+      toolbar.setAttribute('aria-hidden', String(chromeHidden));
+    });
   }
 
   function turn(direction) {
@@ -359,7 +404,11 @@ VIEWS.reader = function (el, params) {
 
   function feature(trigger, title, html, variant, onClose) {
     if (activeSheet) activeSheet.dispose();
-    activeSheet = FeatureSheet.open(el, trigger, title, html, variant, onClose);
+    // A modal intercepts hit testing against the current text. Capture that position first.
+    if (ready && !layoutPosition && !stablePosition) stablePosition = currentPosition();
+    activeSheet = FeatureSheet.open(el, trigger, title, html, 'reader-sheet ' + variant, onClose,
+      { staticBackground: true, openDuration: 320 });
+    activeSheet.panel.dataset.readerTheme = preferences.theme;
     return activeSheet;
   }
 
@@ -369,33 +418,42 @@ VIEWS.reader = function (el, params) {
     Books.saveSettings(preferences);
   }
 
-  function adjust(values, reset) {
-    flushTurn();
+  var typography = ['size', 'font', 'tracking', 'line', 'paragraph', 'margin', 'indent'];
+
+  function keepPosition() {
+    if (!ready) return;
     var pin = position();
-    if (!Number.isFinite(pin.textOffset) && !pin.anchor) {
-      pin = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll, pageWidth) });
-    }
-    if (values.auto) values.mode = 'scroll';
-    if (values.mode === 'page') values.auto = false;
-    preferences = Object.assign({}, reset ? Books.defaults : preferences, values);
-    clearTimeout(settingsTimer);
-    settingsTimer = setTimeout(savePreferences, 200);
+    if (!Number.isFinite(pin.textOffset) && !pin.anchor) pin = Object.assign({}, pin,
+      { textOffset: ReaderTools.visible(content, scroll, pageWidth) });
     layoutPosition = pin;
-    clearMotion();
-    applyPreferences();
-    updateLayout();
-    syncReading();
-    persist();
   }
 
-  function settings(trigger) {
-    // Once the sheet opens, the reader is inert and cannot be hit-tested for a text coordinate.
-    if (ready) {
-      var pin = position();
-      if (!Number.isFinite(pin.textOffset) && !pin.anchor) {
-        layoutPosition = Object.assign({}, pin, { textOffset: ReaderTools.visible(content, scroll, pageWidth) });
-      }
+  function adjust(values, reset) {
+    if (values.auto) values.mode = 'scroll';
+    if (values.mode === 'page') values.auto = false;
+    var updated = Object.assign({}, reset ? Books.defaults : preferences, values);
+    var reflow = typography.concat('mode').some(function (key) { return preferences[key] !== updated[key]; });
+    if (reflow) {
+      flushTurn();
+      keepPosition();
+      clearMotion();
     }
+    if (preferences.auto !== updated.auto) autoPaused = false;
+    preferences = updated;
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(savePreferences, 200);
+    applyPreferences();
+    if (reflow) updateLayout();
+    syncReading();
+    if (reflow) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(persist, 350);
+    }
+  }
+
+  function settings(trigger, typeOnly) {
+    // Once the sheet opens, the reader is inert and cannot be hit-tested for a text coordinate.
+    keepPosition();
     function range(label, key, min, max, step, unit) {
       return '<label class="reader-setting" for="reader-' + key + '">' + label +
         '<output data-unit="' + unit + '"></output><input id="reader-' + key + '" data-pref="' + key +
@@ -415,10 +473,7 @@ VIEWS.reader = function (el, params) {
     function check(label, key) {
       return '<label class="reader-setting">' + label + '<input type="checkbox" data-pref="' + key + '"></label>';
     }
-    var panel = feature(trigger, '阅读设置',
-      '<div class="reader-settings">' +
-      choices('阅读主题', 'theme', [['system', '跟随应用'], ['light', '纯白'], ['dark', '纯黑'], ['eye', '护眼'], ['warm', '暖纸']]) +
-      '<div class="reader-size-row"><button type="button" data-size-step="-1" aria-label="减小字号">A−</button>' +
+    var typeControls = '<div class="reader-size-row"><button type="button" data-size-step="-1" aria-label="减小字号">A−</button>' +
       range('字号', 'size', 12, 42, 1, ' px') + '<button type="button" data-size-step="1" aria-label="增大字号">A+</button></div>' +
       choices('字体', 'font', [['system', '系统默认'], ['serif', '衬线'], ['sans', '无衬线'], ['local', '本地字体']]) +
       '<button class="reader-setting-action" type="button" data-import-font>导入本地字体</button><input type="file" data-font-file hidden ' +
@@ -426,14 +481,35 @@ VIEWS.reader = function (el, params) {
       range('字间距', 'tracking', -.5, 4, .25, ' px') +
       range('行距', 'line', 1.15, 2.6, .05, ' 倍') +
       range('段间距', 'paragraph', 0, 2.5, .05, ' em') +
-      range('左右页边距', 'margin', 8, 48, 1, ' px') +
+      range('左右页边距', 'margin', 8, 48, 1, ' px') + check('首行缩进', 'indent') +
+      '<button class="reader-setting-action" type="button" data-reader-reset>恢复默认排版</button>';
+    var generalControls = choices('阅读主题', 'theme', [['system', '跟随应用'], ['light', '纯白'], ['dark', '纯黑'], ['eye', '护眼'], ['warm', '暖纸']]) +
       check('亮度跟随系统', 'systemBrightness') + range('阅读亮度', 'brightness', 1, 100, 1, '%') +
-      choices('阅读模式', 'mode', [['scroll', '滚动'], ['page', '分页']]) +
+      choices('阅读模式', 'mode', [['page', '分页阅读'], ['scroll', '滚动阅读']]) +
       choices('翻页效果', 'effect', [['curl', '仿真翻页'], ['slide', '平滑滑动'], ['none', '无动画']]) +
       check('音量键翻页', 'volume') + check('自动滚动', 'auto') +
       range('自动滚动速度', 'speed', 12, 160, 1, ' px/s') +
+      '<button class="reader-setting-action" type="button" data-reader-auto>暂停自动阅读</button>' +
       (format === 'txt' ? choices('文件编码', 'encoding', Books.encodings) : '') +
-      '<button class="reader-setting-action" type="button" data-reader-reset>恢复默认设置</button></div>', 'reader-settings-sheet');
+      '<div class="reader-utilities" role="group" aria-label="阅读工具">' + readerTools().map(function (action) {
+        return '<button type="button" data-reader-operation="' + action.value + '">' + svg(action.ico) + esc(action.label) + '</button>';
+      }).join('') + '</div><button class="reader-setting-action" type="button" data-reader-reset>恢复默认设置</button>';
+    var change, timer;
+    function flushChange() {
+      clearTimeout(timer);
+      timer = null;
+      if (change && !disposed) {
+        adjust(change);
+        change = null;
+        update();
+      }
+    }
+    var panel = feature(trigger, typeOnly ? '字号' : '阅读设置',
+      '<div class="reader-settings">' + (typeOnly ? typeControls : generalControls) + '</div>',
+      typeOnly ? 'reader-type-sheet' : 'reader-settings-sheet', function () {
+        flushChange();
+        if (!disposed) persist();
+      });
     var body = panel.body, file = body.querySelector('[data-font-file]');
     var controls = Array.from(body.querySelectorAll('[data-pref]'));
     function update() {
@@ -448,21 +524,32 @@ VIEWS.reader = function (el, params) {
           output.textContent = control.value + output.dataset.unit;
         }
       });
-      body.querySelector('[data-reader-brightness], [data-pref=brightness]').disabled = preferences.brightness < 0;
-      body.querySelector('[data-size-step="-1"]').disabled = preferences.size <= 12;
-      body.querySelector('[data-size-step="1"]').disabled = preferences.size >= 42;
+      var brightness = body.querySelector('[data-pref=brightness]');
+      if (brightness) brightness.disabled = preferences.brightness < 0;
+      if (typeOnly) {
+        body.querySelector('[data-size-step="-1"]').disabled = preferences.size <= 12;
+        body.querySelector('[data-size-step="1"]').disabled = preferences.size >= 42;
+      }
       body.querySelectorAll('[data-choice]').forEach(function (button) {
         var key = button.dataset.choice;
         button.setAttribute('aria-pressed', button.dataset.value === (key === 'encoding' ? encoding : preferences[key]));
       });
       var local = body.querySelector('[data-choice=font][data-value=local]');
-      local.disabled = !fontName;
-      local.title = fontName;
-      if (fontName) local.setAttribute('aria-label', '本地字体 ' + fontName);
+      if (local) {
+        local.hidden = !fontName;
+        local.title = fontName;
+        if (fontName) local.setAttribute('aria-label', '本地字体 ' + fontName);
+      }
+      var automatic = body.querySelector('[data-reader-auto]');
+      if (automatic) {
+        automatic.disabled = !preferences.auto;
+        automatic.textContent = autoPaused ? '恢复自动阅读' : '暂停自动阅读';
+      }
     }
     body.addEventListener('click', function (event) {
       var button = event.target.closest('[data-choice], [data-size-step]');
       if (!button || button.disabled) return;
+      flushChange();
       var key = button.dataset.choice, value = button.dataset.value;
       if (button.dataset.sizeStep) adjust({ size: preferences.size + Number(button.dataset.sizeStep) });
       else if (key === 'encoding') {
@@ -479,34 +566,94 @@ VIEWS.reader = function (el, params) {
       var input = event.target, key = input.dataset.pref;
       if (!key) return;
       var value = input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value;
+      if (input.type === 'range' && typography.includes(key)) {
+        input.previousElementSibling.textContent = input.value + input.previousElementSibling.dataset.unit;
+        change = Object.assign(change || {}, { [key]: value });
+        if (!timer) timer = setTimeout(flushChange, 48);
+        return;
+      }
+      flushChange();
       if (key === 'systemBrightness') adjust({ brightness: value ? -1 : 60 });
       else adjust({ [key]: value });
       update();
     });
-    body.querySelector('[data-import-font]').onclick = function () { file.click(); };
-    file.addEventListener('change', async function () {
-      if (!file.files.length) return;
-      try {
-        var before = position();
-        fontName = await ReaderTools.loadFont(file.files[0]);
-        if (!disposed) { layoutPosition = before; adjust({ font: 'local' }); update(); }
-      } catch (error) { toast(error.message || '导入字体失败'); }
-      finally { file.value = ''; }
+    body.addEventListener('change', flushChange);
+    if (file) {
+      body.querySelector('[data-import-font]').onclick = function () { file.click(); };
+      file.addEventListener('change', async function () {
+        if (!file.files.length) return;
+        try {
+          var before = position();
+          fontName = await ReaderTools.loadFont(file.files[0]);
+          if (!disposed) { layoutPosition = before; adjust({ font: 'local' }); update(); }
+        } catch (error) { toast(error.message || '导入字体失败'); }
+        finally { file.value = ''; }
+      });
+    }
+    var automatic = body.querySelector('[data-reader-auto]');
+    if (automatic) automatic.onclick = function () { autoPaused = !autoPaused; syncReading(); update(); };
+    body.querySelectorAll('[data-reader-operation]').forEach(function (button) {
+      button.onclick = function () { panel.close(function () { runTool(button.dataset.readerOperation, trigger); }); };
     });
-    body.querySelector('[data-reader-reset]').onclick = function () { adjust({}, true); update(); };
+    body.querySelector('[data-reader-reset]').onclick = function () {
+      flushChange();
+      if (typeOnly) {
+        var defaults = {};
+        typography.forEach(function (key) { defaults[key] = Books.defaults[key]; });
+        adjust(defaults);
+      } else adjust({}, true);
+      update();
+    };
     update();
   }
 
-  function tableOfContents() {
+  function tableOfContents(trigger) {
     if (!book) return;
-    sheet('目录', book.toc.map(function (item, i) {
-      return { label: item.title, value: i, current: item.index === index };
-    })).then(function (choice) {
-      if (choice != null && !disposed) {
-        var item = book.toc[choice];
-        activate({ index: item.index, anchor: item.anchor, fraction: 0 }, item.index < index ? -1 : 1);
-      }
+    var height = 54, frameId = 0, list = book.toc, filtered = list;
+    var current = Math.max(0, list.findIndex(function (item) { return item.index === chapters[currentChapter()].index; }));
+    var panel = feature(trigger, '目录',
+      '<p class="reader-toc-book">' + esc(book.title) + ' · ' + list.length + ' 章</p>' +
+      '<label class="reader-toc-search">' + svg('search') +
+      '<input type="search" aria-label="搜索章节" placeholder="搜索章节名称或编号"></label>' +
+      '<div class="reader-toc-list" role="group" aria-label="章节列表"><div class="reader-toc-track"></div></div>',
+      'reader-toc-sheet', function () { cancelAnimationFrame(frameId); });
+    var input = panel.body.querySelector('input'), viewport = panel.body.querySelector('.reader-toc-list');
+    var track = viewport.firstElementChild;
+    function render() {
+      var first = Math.max(0, Math.floor(viewport.scrollTop / height) - 4);
+      var last = Math.min(filtered.length, first + Math.ceil(viewport.clientHeight / height) + 9);
+      track.style.height = filtered.length ? filtered.length * height + 'px' : 'auto';
+      track.innerHTML = filtered.length ? filtered.slice(first, last).map(function (item, slot) {
+        var selected = item === list[current];
+        return '<button type="button" class="reader-toc-item" style="top:' + ((first + slot) * height) +
+          'px" data-chapter-row="' + (first + slot) + '"' + (selected ? ' aria-current="true"' : '') +
+          '><span>' + esc(item.title) + '</span>' + (selected ? '<small>正在阅读</small>' : '') + '</button>';
+      }).join('') : '<p class="reader-toc-empty">没有匹配章节</p>';
+    }
+    input.addEventListener('input', function () {
+      var query = input.value.trim().normalize('NFKC').toLowerCase();
+      var numbered = query.match(/^(?:第\s*)?(\d+)(?:\s*[章节回])?$/);
+      filtered = list.filter(function (item, i) {
+        return !query || item.title.normalize('NFKC').toLowerCase().includes(query) || numbered && Number(numbered[1]) === i + 1;
+      });
+      viewport.scrollTop = 0;
+      render();
     });
+    viewport.addEventListener('scroll', function () {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(render);
+    }, { passive: true });
+    viewport.addEventListener('click', function (event) {
+      var row = event.target.closest('[data-chapter-row]');
+      if (!row) return;
+      var item = filtered[Number(row.dataset.chapterRow)];
+      panel.close(function () {
+        if (!disposed) activate({ index: item.index, anchor: item.anchor, fraction: 0 }, Math.sign(item.index - index));
+      });
+    });
+    render();
+    viewport.scrollTop = Math.max(0, current * height - viewport.clientHeight / 2 + height / 2);
+    render();
   }
 
   function notes() { return Books.record(name).annotations || []; }
@@ -523,16 +670,13 @@ VIEWS.reader = function (el, params) {
   }
 
   function updateFind() {
-    var shown = activeResult >= 0 && !chromeHidden;
-    var changed = findNav.hidden === shown;
-    var pin = ready && changed ? position() : null;
+    var shown = activeResult >= 0;
     findNav.hidden = !shown;
     if (shown) {
       findNav.querySelector('span').textContent = (activeResult + 1) + ' / ' + searchResults.total;
       findNav.querySelector('[data-act=findPrev]').disabled = activeResult === 0;
       findNav.querySelector('[data-act=findNext]').disabled = activeResult === searchResults.total - 1;
     }
-    if (pin) { layoutPosition = pin; updateLayout(); }
   }
 
   function findResult(target) {
@@ -743,14 +887,14 @@ VIEWS.reader = function (el, params) {
       readStart = Date.now();
       readTimer = setInterval(flushTime, 10000);
     }
-    if (preferences.auto && !autoFrame) autoFrame = requestAnimationFrame(autoScroll);
-    if (!preferences.auto) {
+    if (preferences.auto && !autoPaused && !autoFrame) autoFrame = requestAnimationFrame(autoScroll);
+    if (!preferences.auto || autoPaused) {
       cancelAnimationFrame(autoFrame);
       autoFrame = autoLast = 0;
     }
   }
   function autoScroll(now) {
-    if (!disposed && !document.hidden && ready && preferences.auto) {
+    if (!disposed && !document.hidden && ready && preferences.auto && !autoPaused) {
       var elapsed = autoLast ? Math.min(60, now - autoLast) : 0;
       autoLast = now;
       if (!$app.inert && !gesture && (!selectionPin || selectionMenu.hidden)) {
@@ -830,7 +974,7 @@ VIEWS.reader = function (el, params) {
     if (!disposed) { open(); toast('已重命名'); }
   }
 
-  async function more(anchor) {
+  function readerTools() {
     var actions = [
       { ico: 'search', label: '全书搜索', value: 'search' }, { ico: 'pencil', label: '阅读笔记', value: 'notes' },
       { ico: 'plus', label: '添加书签', value: 'add' }, { ico: 'book', label: '书签', value: 'bookmarks' },
@@ -840,7 +984,10 @@ VIEWS.reader = function (el, params) {
     if (format === 'txt' && book && book.encoding === 'utf-8') {
       actions.push({ ico: 'file-code', label: '编辑纯文本', value: 'edit' });
     }
-    var action = await popover(actions, anchor);
+    return actions;
+  }
+
+  async function runTool(action, anchor) {
     if (disposed) return;
     if (action === 'search') return search(anchor);
     if (action === 'notes') return showNotes(anchor);
@@ -860,23 +1007,40 @@ VIEWS.reader = function (el, params) {
     if (!button) return;
     switch (button.dataset.act) {
       case 'back': Nav.back(false); break;
-      case 'toc': tableOfContents(); break;
+      case 'toc': tableOfContents(button); break;
+      case 'type': settings(button, true); break;
       case 'settings': settings(button); break;
-      case 'more': more(button); break;
-      case 'previous': turn(-1); break;
-      case 'next': turn(1); break;
+      case 'chapterPrev': goChapter(currentChapter() - 1); break;
+      case 'chapterNext': goChapter(currentChapter() + 1); break;
       case 'findPrev': findResult(activeResult - 1); break;
       case 'findNext': findResult(activeResult + 1); break;
       case 'clearFind': clearFind(); break;
       case 'copyText': case 'underline': case 'addNote': case 'excerpt': annotate(button.dataset.act); break;
     }
   });
+  chapterSlider.addEventListener('input', function () {
+    if (!ready) return;
+    chapterPreview = Number(chapterSlider.value);
+    updateControls();
+  });
+  chapterSlider.addEventListener('change', function () {
+    if (!ready) return;
+    var target = Number(chapterSlider.value);
+    chapterPreview = null;
+    if (target === currentChapter()) updateControls();
+    else goChapter(target);
+  });
+  chapterSlider.addEventListener('pointercancel', function () {
+    chapterPreview = null;
+    updateControls();
+  });
   scroll.addEventListener('scroll', function () {
     updateControls();
     clearTimeout(saveTimer);
     if (ready) {
       if (!layoutPosition && dimensions === scroll.clientWidth + ':' + scroll.clientHeight) {
-        stablePosition = currentPosition();
+        var pin = currentPosition();
+        if (!stablePosition || pin.textOffset != null || pin.imageIndex != null) stablePosition = pin;
       }
       saveTimer = setTimeout(persist, 650);
     }
@@ -965,9 +1129,17 @@ VIEWS.reader = function (el, params) {
     syncReading();
   }
   function motionChanged() { if (!animated()) { flushTurn(); clearMotion(); } }
+  function appearanceChanged() {
+    setTimeout(function () {
+      if (disposed) return;
+      nativeReaderDark = null;
+      applyPreferences();
+    }, 32);
+  }
   selectionMenu.addEventListener('pointerdown', function (event) { event.preventDefault(); });
   document.addEventListener('selectionchange', updateSelection);
   document.addEventListener('visibilitychange', background);
+  document.addEventListener('xj:appearance', appearanceChanged);
   window.addEventListener('pagehide', background);
   window.addEventListener('xj:motionchange', motionChanged);
   el.__readerVolume = function (direction) {
@@ -975,18 +1147,20 @@ VIEWS.reader = function (el, params) {
   };
   el.__cleanup = function () {
     flushTurn();
+    if (activeSheet) activeSheet.dispose();
     persist();
     if (settingsTimer) savePreferences();
     disposed = true;
-    if (activeSheet) activeSheet.dispose();
     syncReading();
     if (observer) observer.disconnect();
     clearMotion();
     cancelAnimationFrame(selectionFrame);
     releaseImages();
     NativeActions.call('endReader');
+    Bridge.theme(document.documentElement.classList.contains('dark'));
     document.removeEventListener('visibilitychange', background);
     document.removeEventListener('selectionchange', updateSelection);
+    document.removeEventListener('xj:appearance', appearanceChanged);
     window.removeEventListener('pagehide', background);
     window.removeEventListener('xj:motionchange', motionChanged);
   };

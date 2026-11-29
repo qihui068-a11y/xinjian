@@ -30,7 +30,7 @@
     .line 0
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda4;->f$0:Ltt/xinjian/cn/AppInteractions;
 
-    invoke-virtual {v0}, Ltt/xinjian/cn/AppInteractions;->lambda$saveInBackground$8$tt-xinjian-cn-AppInteractions()V
+    invoke-virtual {v0}, Ltt/xinjian/cn/AppInteractions;->lambda$copyQQNumber$3$tt-xinjian-cn-AppInteractions()V
 
     return-void
 .end method

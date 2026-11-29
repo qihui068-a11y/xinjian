@@ -16,10 +16,6 @@
 
 .field private static final SAVE_PERMISSION:I = 0x42f
 
-.field private static final WORLD_WEAVE_HOME_TAB:Ljava/lang/String; = ""
-
-.field private static final WORLD_WEAVE_PACKAGE:Ljava/lang/String; = ""
-
 
 # instance fields
 .field private final activity:Landroid/app/Activity;
@@ -43,30 +39,30 @@
 .method public constructor <init>(Landroid/app/Activity;Landroid/webkit/WebView;)V
     .locals 0
 
-    .line 49
+    .line 46
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    .line 50
+    .line 47
     iput-object p1, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    .line 51
+    .line 48
     iput-object p2, p0, Ltt/xinjian/cn/AppInteractions;->web:Landroid/webkit/WebView;
 
-    .line 52
+    .line 49
     invoke-virtual {p1}, Landroid/app/Activity;->getIntent()Landroid/content/Intent;
 
     move-result-object p1
 
     invoke-virtual {p0, p1}, Ltt/xinjian/cn/AppInteractions;->accept(Landroid/content/Intent;)V
 
-    .line 53
+    .line 50
     return-void
 .end method
 
 .method public static allowsInitialIntent(Landroid/content/Intent;)Z
     .locals 2
 
-    .line 60
+    .line 57
     const/4 v0, 0x1
 
     if-eqz p0, :cond_3
@@ -79,13 +75,13 @@
 
     goto :goto_1
 
-    .line 61
+    .line 58
     :cond_0
     invoke-virtual {p0}, Landroid/content/Intent;->getAction()Ljava/lang/String;
 
     move-result-object v1
 
-    .line 62
+    .line 59
     invoke-virtual {p0}, Landroid/content/Intent;->getData()Landroid/net/Uri;
 
     move-result-object p0
@@ -111,7 +107,7 @@
     :goto_0
     return v0
 
-    .line 60
+    .line 57
     :cond_3
     :goto_1
     return v0
@@ -125,10 +121,10 @@
         }
     .end annotation
 
-    .line 244
+    .line 227
     if-eqz p1, :cond_5
 
-    .line 245
+    .line 228
     :try_start_0
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
@@ -144,13 +140,13 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 246
+    .line 229
     const/16 v1, 0x2000
 
     :try_start_1
     new-array v1, v1, [B
 
-    .line 248
+    .line 231
     :goto_0
     invoke-virtual {v0, v1}, Ljava/io/InputStream;->read([B)I
 
@@ -168,7 +164,7 @@
 
     goto :goto_0
 
-    .line 249
+    .line 232
     :cond_0
     if-eqz v0, :cond_1
 
@@ -182,11 +178,11 @@
 
     invoke-virtual {p1}, Ljava/io/OutputStream;->close()V
 
-    .line 250
+    .line 233
     :cond_2
     return-void
 
-    .line 245
+    .line 228
     :catchall_0
     move-exception v1
 
@@ -232,7 +228,7 @@
     :goto_2
     throw v0
 
-    .line 244
+    .line 227
     :cond_5
     new-instance p1, Ljava/io/IOException;
 
@@ -246,7 +242,7 @@
 .method private deliverHome()V
     .locals 1
 
-    .line 79
+    .line 76
     iget-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->ready:Z
 
     if-eqz v0, :cond_0
@@ -255,17 +251,17 @@
 
     if-eqz v0, :cond_0
 
-    .line 80
+    .line 77
     const/4 v0, 0x0
 
     iput-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->pendingHome:Z
 
-    .line 81
+    .line 78
     const-string v0, "window.__xjExternalHome()"
 
     invoke-direct {p0, v0}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
-    .line 83
+    .line 80
     :cond_0
     return-void
 .end method
@@ -273,7 +269,7 @@
 .method private evaluate(Ljava/lang/String;)V
     .locals 2
 
-    .line 253
+    .line 236
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     invoke-virtual {v0}, Landroid/app/Activity;->isDestroyed()Z
@@ -288,7 +284,7 @@
 
     invoke-virtual {v0, p1, v1}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
 
-    .line 254
+    .line 237
     :cond_0
     return-void
 .end method
@@ -296,7 +292,7 @@
 .method private static isHome(Landroid/content/Intent;)Z
     .locals 2
 
-    .line 56
+    .line 53
     if-eqz p0, :cond_0
 
     const-string v0, "android.intent.action.VIEW"
@@ -337,21 +333,21 @@
 .method private saveInBackground()V
     .locals 3
 
-    .line 192
+    .line 175
     new-instance v0, Ljava/lang/Thread;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda4;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda3;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda4;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda3;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     const-string v2, "xj-qq-qr"
 
     invoke-direct {v0, v1, v2}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 203
+    .line 186
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    .line 204
+    .line 187
     return-void
 .end method
 
@@ -363,7 +359,7 @@
         }
     .end annotation
 
-    .line 228
+    .line 211
     new-instance v0, Ljava/io/File;
 
     sget-object v1, Landroid/os/Environment;->DIRECTORY_PICTURES:Ljava/lang/String;
@@ -376,7 +372,7 @@
 
     invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 229
+    .line 212
     invoke-virtual {v0}, Ljava/io/File;->mkdirs()Z
 
     move-result v1
@@ -400,7 +396,7 @@
 
     throw v0
 
-    .line 230
+    .line 213
     :cond_1
     :goto_0
     new-instance v1, Ljava/io/File;
@@ -409,15 +405,15 @@
 
     invoke-direct {v1, v0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 231
+    .line 214
     invoke-virtual {v1}, Ljava/io/File;->createNewFile()Z
 
     move-result v0
 
-    .line 232
+    .line 215
     if-eqz v0, :cond_2
 
-    .line 234
+    .line 217
     :try_start_0
     new-instance v0, Ljava/io/FileOutputStream;
 
@@ -427,20 +423,20 @@
     :try_end_0
     .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 238
+    .line 221
     goto :goto_1
 
-    .line 235
+    .line 218
     :catch_0
     move-exception v0
 
-    .line 236
+    .line 219
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 237
+    .line 220
     throw v0
 
-    .line 240
+    .line 223
     :cond_2
     :goto_1
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
@@ -463,7 +459,7 @@
 
     invoke-static {v0, v1, v2, v3}, Landroid/media/MediaScannerConnection;->scanFile(Landroid/content/Context;[Ljava/lang/String;[Ljava/lang/String;Landroid/media/MediaScannerConnection$OnScanCompletedListener;)V
 
-    .line 241
+    .line 224
     return-void
 .end method
 
@@ -475,33 +471,33 @@
         }
     .end annotation
 
-    .line 207
+    .line 190
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     invoke-virtual {v0}, Landroid/app/Activity;->getContentResolver()Landroid/content/ContentResolver;
 
     move-result-object v0
 
-    .line 208
+    .line 191
     new-instance v1, Landroid/content/ContentValues;
 
     invoke-direct {v1}, Landroid/content/ContentValues;-><init>()V
 
-    .line 209
+    .line 192
     const-string v2, "_display_name"
 
     const-string v3, "\u4fe1\u7b3a\u5b98\u65b9QQ\u7fa4-1104441634.jpg"
 
     invoke-virtual {v1, v2, v3}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 210
+    .line 193
     const-string v2, "mime_type"
 
     const-string v3, "image/jpeg"
 
     invoke-virtual {v1, v2, v3}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 211
+    .line 194
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -526,7 +522,7 @@
 
     invoke-virtual {v1, v3, v2}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 212
+    .line 195
     const/4 v2, 0x1
 
     invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
@@ -537,20 +533,20 @@
 
     invoke-virtual {v1, v4, v3}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/Integer;)V
 
-    .line 213
+    .line 196
     sget-object v3, Landroid/provider/MediaStore$Images$Media;->EXTERNAL_CONTENT_URI:Landroid/net/Uri;
 
     invoke-virtual {v0, v3, v1}, Landroid/content/ContentResolver;->insert(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;
 
     move-result-object v3
 
-    .line 214
+    .line 197
     if-eqz v3, :cond_4
 
-    .line 215
+    .line 198
     nop
 
-    .line 217
+    .line 200
     const/4 v5, 0x0
 
     const/4 v6, 0x0
@@ -564,17 +560,17 @@
 
     invoke-direct {p0, v7}, Ltt/xinjian/cn/AppInteractions;->copyImage(Ljava/io/OutputStream;)V
 
-    .line 218
+    .line 201
     invoke-virtual {v1}, Landroid/content/ContentValues;->clear()V
 
-    .line 219
+    .line 202
     invoke-static {v5}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 
     move-result-object v7
 
     invoke-virtual {v1, v4, v7}, Landroid/content/ContentValues;->put(Ljava/lang/String;Ljava/lang/Integer;)V
 
-    .line 220
+    .line 203
     invoke-virtual {v0, v3, v1, v6, v6}, Landroid/content/ContentResolver;->update(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I
 
     move-result v1
@@ -588,20 +584,20 @@
     :cond_0
     const/4 v2, 0x0
 
-    .line 221
+    .line 204
     :goto_0
     if-eqz v2, :cond_2
 
-    .line 223
+    .line 206
     if-nez v2, :cond_1
 
     invoke-virtual {v0, v3, v6, v6}, Landroid/content/ContentResolver;->delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I
 
-    .line 225
+    .line 208
     :cond_1
     return-void
 
-    .line 221
+    .line 204
     :cond_2
     :try_start_1
     new-instance v1, Ljava/io/IOException;
@@ -614,7 +610,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 223
+    .line 206
     :catchall_0
     move-exception v1
 
@@ -630,11 +626,11 @@
 
     invoke-virtual {v0, v3, v6, v6}, Landroid/content/ContentResolver;->delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I
 
-    .line 224
+    .line 207
     :cond_3
     throw v1
 
-    .line 214
+    .line 197
     :cond_4
     new-instance v0, Ljava/io/IOException;
 
@@ -648,19 +644,19 @@
 .method private setBrightness(F)V
     .locals 3
 
-    .line 106
+    .line 103
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     invoke-virtual {v0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
 
     move-result-object v0
 
-    .line 107
+    .line 104
     invoke-virtual {v0}, Landroid/view/Window;->getAttributes()Landroid/view/WindowManager$LayoutParams;
 
     move-result-object v1
 
-    .line 108
+    .line 105
     iget v2, v1, Landroid/view/WindowManager$LayoutParams;->screenBrightness:F
 
     cmpl-float v2, v2, p1
@@ -669,14 +665,14 @@
 
     return-void
 
-    .line 109
+    .line 106
     :cond_0
     iput p1, v1, Landroid/view/WindowManager$LayoutParams;->screenBrightness:F
 
-    .line 110
+    .line 107
     invoke-virtual {v0, v1}, Landroid/view/Window;->setAttributes(Landroid/view/WindowManager$LayoutParams;)V
 
-    .line 111
+    .line 108
     return-void
 .end method
 
@@ -685,7 +681,7 @@
 .method public accept(Landroid/content/Intent;)V
     .locals 0
 
-    .line 66
+    .line 63
     invoke-static {p1}, Ltt/xinjian/cn/AppInteractions;->isHome(Landroid/content/Intent;)Z
 
     move-result p1
@@ -694,16 +690,16 @@
 
     return-void
 
-    .line 67
+    .line 64
     :cond_0
     const/4 p1, 0x1
 
     iput-boolean p1, p0, Ltt/xinjian/cn/AppInteractions;->pendingHome:Z
 
-    .line 68
+    .line 65
     invoke-direct {p0}, Ltt/xinjian/cn/AppInteractions;->deliverHome()V
 
-    .line 69
+    .line 66
     return-void
 .end method
 
@@ -712,16 +708,16 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 145
+    .line 128
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda5;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda4;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda5;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda4;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 157
+    .line 140
     return-void
 .end method
 
@@ -730,26 +726,26 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 97
+    .line 94
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda8;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda7;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda8;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda7;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 103
+    .line 100
     return-void
 .end method
 
-.method synthetic lambda$copyQQNumber$4$tt-xinjian-cn-AppInteractions()V
+.method synthetic lambda$copyQQNumber$3$tt-xinjian-cn-AppInteractions()V
     .locals 4
 
-    .line 146
+    .line 129
     nop
 
-    .line 148
+    .line 131
     const/4 v0, 0x0
 
     :try_start_0
@@ -763,10 +759,10 @@
 
     check-cast v1, Landroid/content/ClipboardManager;
 
-    .line 149
+    .line 132
     if-eqz v1, :cond_0
 
-    .line 150
+    .line 133
     const-string v2, "\u4fe1\u7b3a\u5b98\u65b9QQ\u7fa4"
 
     const-string v3, "1104441634"
@@ -779,18 +775,18 @@
     :try_end_0
     .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 151
+    .line 134
     const/4 v0, 0x1
 
-    .line 154
+    .line 137
     :cond_0
     goto :goto_0
 
-    .line 153
+    .line 136
     :catch_0
     move-exception v1
 
-    .line 155
+    .line 138
     :goto_0
     if-eqz v0, :cond_1
 
@@ -804,42 +800,42 @@
     :goto_1
     invoke-direct {p0, v0}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
-    .line 156
+    .line 139
     return-void
 .end method
 
 .method synthetic lambda$endReader$2$tt-xinjian-cn-AppInteractions()V
     .locals 1
 
-    .line 98
+    .line 95
     iget-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->reading:Z
 
     if-nez v0, :cond_0
 
     return-void
 
-    .line 99
+    .line 96
     :cond_0
     const/4 v0, 0x0
 
     iput-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->reading:Z
 
-    .line 100
+    .line 97
     iput-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->volume:Z
 
-    .line 101
+    .line 98
     iget v0, p0, Ltt/xinjian/cn/AppInteractions;->oldBrightness:F
 
     invoke-direct {p0, v0}, Ltt/xinjian/cn/AppInteractions;->setBrightness(F)V
 
-    .line 102
+    .line 99
     return-void
 .end method
 
-.method synthetic lambda$openQQ$5$tt-xinjian-cn-AppInteractions()V
+.method synthetic lambda$openQQ$4$tt-xinjian-cn-AppInteractions()V
     .locals 3
 
-    .line 162
+    .line 145
     :try_start_0
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
@@ -853,15 +849,15 @@
 
     move-result-object v0
 
-    .line 163
+    .line 146
     if-eqz v0, :cond_0
 
-    .line 164
+    .line 147
     iget-object v1, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     invoke-virtual {v1, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
 
-    .line 165
+    .line 148
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     const-string v1, "\u8bf7\u5728 QQ \u641c\u7d22\u7fa4\u53f7 1104441634"
@@ -876,113 +872,38 @@
     :try_end_0
     .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 166
+    .line 149
     return-void
 
-    .line 169
+    .line 152
     :cond_0
     goto :goto_0
 
-    .line 168
+    .line 151
     :catch_0
     move-exception v0
 
-    .line 170
+    .line 153
     :goto_0
     const-string v0, "window.__xjQQOpened(false)"
 
     invoke-direct {p0, v0}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
-    .line 171
-    return-void
-.end method
-
-.method synthetic lambda$openWorldWeaveHome$3$tt-xinjian-cn-AppInteractions()V
-    .locals 5
-
-    .line 133
-    new-instance v0, Landroid/net/Uri$Builder;
-
-    invoke-direct {v0}, Landroid/net/Uri$Builder;-><init>()V
-
-    const-string v1, "worldweave"
-
-    invoke-virtual {v0, v1}, Landroid/net/Uri$Builder;->scheme(Ljava/lang/String;)Landroid/net/Uri$Builder;
-
-    move-result-object v0
-
-    const-string v1, "open"
-
-    invoke-virtual {v0, v1}, Landroid/net/Uri$Builder;->authority(Ljava/lang/String;)Landroid/net/Uri$Builder;
-
-    move-result-object v0
-
-    .line 134
-    const-string v1, "tab"
-
-    const-string v2, ""
-
-    invoke-virtual {v0, v1, v2}, Landroid/net/Uri$Builder;->appendQueryParameter(Ljava/lang/String;Ljava/lang/String;)Landroid/net/Uri$Builder;
-
-    move-result-object v0
-
-    invoke-virtual {v0}, Landroid/net/Uri$Builder;->build()Landroid/net/Uri;
-
-    move-result-object v0
-
-    .line 136
-    :try_start_0
-    iget-object v1, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
-
-    new-instance v3, Landroid/content/Intent;
-
-    const-string v4, "android.intent.action.VIEW"
-
-    invoke-direct {v3, v4, v0}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
-
-    invoke-virtual {v3, v2}, Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;
-
-    move-result-object v0
-
-    invoke-virtual {v1, v0}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
-    :try_end_0
-    .catch Landroid/content/ActivityNotFoundException; {:try_start_0 .. :try_end_0} :catch_1
-    .catch Ljava/lang/SecurityException; {:try_start_0 .. :try_end_0} :catch_0
-
-    .line 139
-    goto :goto_1
-
-    .line 137
-    :catch_0
-    move-exception v0
-
-    goto :goto_0
-
-    :catch_1
-    move-exception v0
-
-    .line 138
-    :goto_0
-    const-string v0, "window.__xjWorldWeaveUnavailable()"
-
-    invoke-direct {p0, v0}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
-
-    .line 140
-    :goto_1
+    .line 154
     return-void
 .end method
 
 .method synthetic lambda$reading$1$tt-xinjian-cn-AppInteractions(ZI)V
     .locals 2
 
-    .line 87
+    .line 84
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     invoke-virtual {v0}, Landroid/app/Activity;->getWindow()Landroid/view/Window;
 
     move-result-object v0
 
-    .line 88
+    .line 85
     iget-boolean v1, p0, Ltt/xinjian/cn/AppInteractions;->reading:Z
 
     if-nez v1, :cond_0
@@ -995,23 +916,23 @@
 
     iput v0, p0, Ltt/xinjian/cn/AppInteractions;->oldBrightness:F
 
-    .line 89
+    .line 86
     :cond_0
     const/4 v0, 0x1
 
     iput-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->reading:Z
 
-    .line 90
+    .line 87
     iput-boolean p1, p0, Ltt/xinjian/cn/AppInteractions;->volume:Z
 
-    .line 91
+    .line 88
     if-gez p2, :cond_1
 
     const/high16 p1, -0x40800000    # -1.0f
 
     goto :goto_0
 
-    .line 92
+    .line 89
     :cond_1
     const/16 p1, 0x64
 
@@ -1029,42 +950,42 @@
 
     div-float/2addr p1, p2
 
-    .line 91
+    .line 88
     :goto_0
     invoke-direct {p0, p1}, Ltt/xinjian/cn/AppInteractions;->setBrightness(F)V
 
-    .line 93
+    .line 90
     return-void
 .end method
 
 .method synthetic lambda$ready$0$tt-xinjian-cn-AppInteractions()V
     .locals 1
 
-    .line 73
+    .line 70
     const/4 v0, 0x1
 
     iput-boolean v0, p0, Ltt/xinjian/cn/AppInteractions;->ready:Z
 
-    .line 74
+    .line 71
     invoke-direct {p0}, Ltt/xinjian/cn/AppInteractions;->deliverHome()V
 
-    .line 75
+    .line 72
     return-void
 .end method
 
-.method synthetic lambda$saveInBackground$7$tt-xinjian-cn-AppInteractions(Ljava/lang/String;)V
+.method synthetic lambda$saveInBackground$6$tt-xinjian-cn-AppInteractions(Ljava/lang/String;)V
     .locals 0
 
-    .line 202
+    .line 185
     invoke-direct {p0, p1}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
     return-void
 .end method
 
-.method synthetic lambda$saveInBackground$8$tt-xinjian-cn-AppInteractions()V
+.method synthetic lambda$saveInBackground$7$tt-xinjian-cn-AppInteractions()V
     .locals 3
 
-    .line 195
+    .line 178
     :try_start_0
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
@@ -1076,23 +997,23 @@
 
     goto :goto_0
 
-    .line 196
+    .line 179
     :cond_0
     invoke-direct {p0}, Ltt/xinjian/cn/AppInteractions;->saveToPictures()V
     :try_end_0
     .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_1
     .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 197
+    .line 180
     :goto_0
     nop
 
-    .line 200
+    .line 183
     const/4 v0, 0x1
 
     goto :goto_2
 
-    .line 198
+    .line 181
     :catch_0
     move-exception v0
 
@@ -1101,11 +1022,11 @@
     :catch_1
     move-exception v0
 
-    .line 199
+    .line 182
     :goto_1
     const/4 v0, 0x0
 
-    .line 201
+    .line 184
     :goto_2
     if-eqz v0, :cond_1
 
@@ -1116,24 +1037,24 @@
     :cond_1
     const-string v0, "window.__xjQQSaved(false)"
 
-    .line 202
+    .line 185
     :goto_3
     iget-object v1, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v2, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;
+    new-instance v2, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda6;
 
-    invoke-direct {v2, p0, v0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;-><init>(Ltt/xinjian/cn/AppInteractions;Ljava/lang/String;)V
+    invoke-direct {v2, p0, v0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda6;-><init>(Ltt/xinjian/cn/AppInteractions;Ljava/lang/String;)V
 
     invoke-virtual {v1, v2}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 203
+    .line 186
     return-void
 .end method
 
-.method synthetic lambda$saveQQImage$6$tt-xinjian-cn-AppInteractions()V
+.method synthetic lambda$saveQQImage$5$tt-xinjian-cn-AppInteractions()V
     .locals 3
 
-    .line 176
+    .line 159
     sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
 
     const/16 v1, 0x17
@@ -1148,7 +1069,7 @@
 
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    .line 177
+    .line 160
     const-string v1, "android.permission.WRITE_EXTERNAL_STORAGE"
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->checkSelfPermission(Ljava/lang/String;)I
@@ -1157,7 +1078,7 @@
 
     if-eqz v0, :cond_0
 
-    .line 178
+    .line 161
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
     filled-new-array {v1}, [Ljava/lang/String;
@@ -1168,28 +1089,28 @@
 
     invoke-virtual {v0, v1, v2}, Landroid/app/Activity;->requestPermissions([Ljava/lang/String;I)V
 
-    .line 179
+    .line 162
     return-void
 
-    .line 181
+    .line 164
     :cond_0
     invoke-direct {p0}, Ltt/xinjian/cn/AppInteractions;->saveInBackground()V
 
-    .line 182
+    .line 165
     return-void
 .end method
 
 .method public onPermission(I[I)V
     .locals 1
 
-    .line 186
+    .line 169
     const/16 v0, 0x42f
 
     if-eq p1, v0, :cond_0
 
     return-void
 
-    .line 187
+    .line 170
     :cond_0
     array-length p1, p2
 
@@ -1205,13 +1126,13 @@
 
     goto :goto_0
 
-    .line 188
+    .line 171
     :cond_1
     const-string p1, "window.__xjQQSaved(false)"
 
     invoke-direct {p0, p1}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
-    .line 189
+    .line 172
     :goto_0
     return-void
 .end method
@@ -1221,62 +1142,17 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 160
+    .line 143
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda3;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda2;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda3;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda2;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 172
+    .line 155
     return-void
-.end method
-
-.method public openWorldWeaveHome()Ljava/lang/String;
-    .locals 2
-    .annotation runtime Landroid/webkit/JavascriptInterface;
-    .end annotation
-
-    .line 131
-    const-string v0, ""
-
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v1
-
-    if-nez v1, :cond_1
-
-    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v0
-
-    if-eqz v0, :cond_0
-
-    goto :goto_0
-
-    .line 132
-    :cond_0
-    iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
-
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda7;
-
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda7;-><init>(Ltt/xinjian/cn/AppInteractions;)V
-
-    invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
-
-    .line 141
-    const-string v0, "pending"
-
-    return-object v0
-
-    .line 131
-    :cond_1
-    :goto_0
-    const-string v0, "unconfigured"
-
-    return-object v0
 .end method
 
 .method public reading(IZ)V
@@ -1284,16 +1160,16 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 86
+    .line 83
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda2;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda1;
 
-    invoke-direct {v1, p0, p2, p1}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda2;-><init>(Ltt/xinjian/cn/AppInteractions;ZI)V
+    invoke-direct {v1, p0, p2, p1}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda1;-><init>(Ltt/xinjian/cn/AppInteractions;ZI)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 94
+    .line 91
     return-void
 .end method
 
@@ -1302,16 +1178,16 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 72
+    .line 69
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda6;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda5;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda6;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda5;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 76
+    .line 73
     return-void
 .end method
 
@@ -1320,28 +1196,28 @@
     .annotation runtime Landroid/webkit/JavascriptInterface;
     .end annotation
 
-    .line 175
+    .line 158
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions;->activity:Landroid/app/Activity;
 
-    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda1;
+    new-instance v1, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;
 
-    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda1;-><init>(Ltt/xinjian/cn/AppInteractions;)V
+    invoke-direct {v1, p0}, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;-><init>(Ltt/xinjian/cn/AppInteractions;)V
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 183
+    .line 166
     return-void
 .end method
 
 .method public volumeKey(Landroid/view/KeyEvent;)Z
     .locals 6
 
-    .line 114
+    .line 111
     invoke-virtual {p1}, Landroid/view/KeyEvent;->getKeyCode()I
 
     move-result v0
 
-    .line 115
+    .line 112
     const/4 v1, 0x0
 
     const/16 v2, 0x18
@@ -1354,7 +1230,7 @@
 
     return v1
 
-    .line 116
+    .line 113
     :cond_0
     invoke-virtual {p1}, Landroid/view/KeyEvent;->getAction()I
 
@@ -1366,12 +1242,12 @@
 
     if-ne v3, v5, :cond_3
 
-    .line 117
+    .line 114
     if-ne v0, v2, :cond_1
 
     const/4 v4, 0x1
 
-    .line 118
+    .line 115
     :cond_1
     iget p1, p0, Ltt/xinjian/cn/AppInteractions;->capturedVolume:I
 
@@ -1381,7 +1257,7 @@
 
     const/4 v1, 0x1
 
-    .line 119
+    .line 116
     :cond_2
     iget p1, p0, Ltt/xinjian/cn/AppInteractions;->capturedVolume:I
 
@@ -1391,10 +1267,10 @@
 
     iput p1, p0, Ltt/xinjian/cn/AppInteractions;->capturedVolume:I
 
-    .line 120
+    .line 117
     return v1
 
-    .line 122
+    .line 119
     :cond_3
     iget-boolean v3, p0, Ltt/xinjian/cn/AppInteractions;->reading:Z
 
@@ -1412,7 +1288,7 @@
 
     goto :goto_1
 
-    .line 123
+    .line 120
     :cond_4
     invoke-virtual {p1}, Landroid/view/KeyEvent;->getRepeatCount()I
 
@@ -1420,7 +1296,7 @@
 
     if-nez p1, :cond_7
 
-    .line 124
+    .line 121
     iget p1, p0, Ltt/xinjian/cn/AppInteractions;->capturedVolume:I
 
     if-ne v0, v2, :cond_5
@@ -1432,7 +1308,7 @@
 
     iput p1, p0, Ltt/xinjian/cn/AppInteractions;->capturedVolume:I
 
-    .line 125
+    .line 122
     if-ne v0, v2, :cond_6
 
     const-string p1, "window.__xjReaderVolume(-1)"
@@ -1445,11 +1321,11 @@
     :goto_0
     invoke-direct {p0, p1}, Ltt/xinjian/cn/AppInteractions;->evaluate(Ljava/lang/String;)V
 
-    .line 127
+    .line 124
     :cond_7
     return v5
 
-    .line 122
+    .line 119
     :cond_8
     :goto_1
     return v1

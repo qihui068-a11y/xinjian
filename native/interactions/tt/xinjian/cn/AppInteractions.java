@@ -2,7 +2,6 @@ package tt.xinjian.cn;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
@@ -32,8 +31,6 @@ public final class AppInteractions {
     private static final String HOME = "xinjian://open?tab=home";
     private static final String QQ = "com.tencent.mobileqq";
     private static final String QQ_NUMBER = "1104441634";
-    private static final String WORLD_WEAVE_PACKAGE = "";
-    private static final String WORLD_WEAVE_HOME_TAB = "";
     private static final String QR_ASSET = "www/community/qq-qr.jpg";
     private static final String QR_NAME = "信笺官方QQ群-1104441634.jpg";
     private static final int SAVE_PERMISSION = 1071;
@@ -125,20 +122,6 @@ public final class AppInteractions {
             evaluate(key == KeyEvent.KEYCODE_VOLUME_UP ? "window.__xjReaderVolume(-1)" : "window.__xjReaderVolume(1)");
         }
         return true;
-    }
-
-    @JavascriptInterface public String openWorldWeaveHome() {
-        if (WORLD_WEAVE_PACKAGE.isEmpty() || WORLD_WEAVE_HOME_TAB.isEmpty()) return "unconfigured";
-        activity.runOnUiThread(() -> {
-            Uri home = new Uri.Builder().scheme("worldweave").authority("open")
-                    .appendQueryParameter("tab", WORLD_WEAVE_HOME_TAB).build();
-            try {
-                activity.startActivity(new Intent(Intent.ACTION_VIEW, home).setPackage(WORLD_WEAVE_PACKAGE));
-            } catch (ActivityNotFoundException | SecurityException error) {
-                evaluate("window.__xjWorldWeaveUnavailable()");
-            }
-        });
-        return "pending";
     }
 
     @JavascriptInterface public void copyQQNumber() {

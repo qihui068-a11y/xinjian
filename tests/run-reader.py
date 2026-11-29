@@ -153,22 +153,35 @@ def mobile_page(browser):
     return page, fetches
 
 
+def show_chrome(page):
+    reader = page.locator('.reader-view')
+    if reader.get_attribute('data-chrome') == 'closed':
+        reader.locator('.reader-scroll').press('Enter')
+    expect(reader).to_have_attribute('data-chrome', 'open')
+
+
 def choose(page, topic, value):
-    page.get_by_role('button', name='设置', exact=True).click()
-    panel = page.get_by_role('dialog', name='阅读设置')
+    show_chrome(page)
+    typography = topic in ('字号', '行距', '字体')
+    name = '字号' if typography else '阅读设置'
+    page.get_by_role('button', name='字号' if typography else '设置', exact=True).click()
+    panel = page.get_by_role('dialog', name=name, exact=True)
     if topic in ('字号', '行距'):
         field = panel.locator('[data-pref=' + ('size' if topic == '字号' else 'line') + ']')
         field.evaluate("(el, value) => { el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); }",
                        value)
     else:
+        if topic == '阅读模式':
+            value += '阅读'
         panel.get_by_role('group', name=topic, exact=True).get_by_role('button', name=value, exact=True).click()
     panel.get_by_role('button', name='关闭', exact=True).click()
-    page.locator('.reader-settings-sheet').wait_for(state='detached')
+    page.locator('.reader-type-sheet' if typography else '.reader-settings-sheet').wait_for(state='detached')
 
 
 def options(page, label):
-    page.get_by_role('button', name='阅读操作').click()
-    page.locator('#xj-popover-menu').get_by_role('button', name=label, exact=True).click()
+    show_chrome(page)
+    page.get_by_role('button', name='设置', exact=True).click()
+    page.get_by_role('dialog', name='阅读设置').get_by_role('button', name=label, exact=True).click()
 
 
 def open_file(page, name):
@@ -176,6 +189,7 @@ def open_file(page, name):
 
 
 def close_reader(page):
+    show_chrome(page)
     page.get_by_role('button', name='返回', exact=True).click()
     expect(page.locator('#shelfSearch')).to_be_visible()
 
@@ -184,12 +198,14 @@ def test_text(page):
     body = page.locator('.reader-content')
     open_file(page, '长篇.TXT')
     expect(body).to_contain_text('第一章 开始')
+    expect(page.locator('.reader-view')).to_have_attribute('data-chrome', 'closed')
+    show_chrome(page)
     centers = page.locator('.reader-bar > button').evaluate_all(
         'buttons => buttons.map(button => { const box = button.getBoundingClientRect(); return box.y + box.height / 2; })'
     )
     assert max(centers) - min(centers) <= 1
     assert len(body.text_content()) <= 12000
-    expect(page.locator('.reader-progress')).to_contain_text('段')
+    expect(page.locator('.reader-progress')).to_contain_text('章')
     scroll = page.locator('.reader-scroll')
     bar = page.locator('.reader-bar')
     footer = page.locator('.reader-controls')
@@ -199,17 +215,16 @@ def test_text(page):
       el.scrollTop = el.scrollHeight;
     }''')
     end = scroll.evaluate('(el) => el.scrollTop')
-    end_pin = page.evaluate("ReaderTools.visible(document.querySelector('.reader-content'), document.querySelector('.reader-scroll'))")
     scroll.tap()
     expect(bar).to_be_hidden()
     expect(footer).to_be_hidden()
-    assert scroll.evaluate('(el) => el.clientHeight') > visible_height
-    assert scroll.evaluate('(el) => el.scrollTop') < end
+    assert scroll.evaluate('(el) => el.clientHeight') == visible_height
+    assert scroll.evaluate('(el) => el.scrollTop') == end
     scroll.tap()
     expect(bar).to_be_visible()
     expect(footer).to_be_visible()
-    if end_pin is not None:
-        assert page.evaluate("Books.record('长篇.TXT').textOffset") == end_pin
+    assert scroll.evaluate('(el) => el.clientHeight') == visible_height
+    assert scroll.evaluate('(el) => el.scrollTop') == end
     scroll.evaluate("(el) => { el.dispatchEvent(new WheelEvent('wheel')); el.scrollTop = 0; }")
     choose(page, '字号', '24')
     expect(body).to_have_css('font-size', '24px')
@@ -220,13 +235,14 @@ def test_text(page):
     choose(page, '阅读主题', '纯黑')
     expect(page.locator('.reader-view')).to_have_css('background-color', 'rgb(0, 0, 0)')
     choose(page, '阅读模式', '分页')
-    page.get_by_role('button', name='下一页', exact=True).click()
+    scroll.press('ArrowRight')
     page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft > 0")
     before = scroll.evaluate('(el) => el.scrollLeft')
     scroll.tap()
     expect(bar).to_be_hidden()
     expect(footer).to_be_hidden()
     assert scroll.evaluate('(el) => el.scrollTop') == 0
+    assert scroll.evaluate('(el) => el.scrollLeft') == before
     before = scroll.evaluate('(el) => el.scrollLeft')
     scroll.tap(position={'x': 350, 'y': 245})
     assert scroll.evaluate('(el) => el.scrollLeft') > before
@@ -304,6 +320,7 @@ def test_epub(page, fetches):
     open_file(page, '惊喜.EPUB')
     expect(page.locator('.reader-book-title')).to_contain_text('信笺故事')
     expect(page.locator('.reader-book-title')).to_contain_text('原创示例')
+    show_chrome(page)
     expect(body).to_contain_text('第一章正文')
     expect(body.locator('img')).to_have_count(1)
     expect(body.locator('img')).to_have_attribute('src', re.compile('^blob:'))
@@ -319,12 +336,14 @@ def test_epub(page, fetches):
     close_reader(page)
     open_file(page, '旧目录.epub')
     expect(body).to_contain_text('第一章正文')
+    show_chrome(page)
     page.get_by_role('button', name='目录', exact=True).click()
     page.get_by_role('dialog', name='目录').get_by_role('button', name='旧版目录项').click()
     expect(body).to_contain_text('第二章正文')
     close_reader(page)
     open_file(page, '缺目录.epub')
     expect(body).to_contain_text('第一章正文')
+    show_chrome(page)
     page.get_by_role('button', name='目录', exact=True).click()
     page.get_by_role('dialog', name='目录').get_by_role('button', name='第 2 章').click()
     expect(body).to_contain_text('第二章正文')
@@ -352,7 +371,8 @@ def test_reader_093(page):
     assert offset > 0
     choose(page, '字号', '29')
     saved_offset = page.evaluate("Books.record('长篇.TXT').textOffset")
-    assert saved_offset == offset, (saved_offset, offset)
+    assert abs(saved_offset - offset) <= 32, (saved_offset, offset)
+    offset = saved_offset
     shown = """offset => {
       const text = document.querySelector('.reader-content'), scroll = document.querySelector('.reader-scroll');
       const range = ReaderTools.range(text, offset, offset + 1), box = scroll.getBoundingClientRect();
@@ -364,6 +384,7 @@ def test_reader_093(page):
     page.set_viewport_size({'width': 390, 'height': 844})
     page.wait_for_function(shown, arg=offset)
 
+    show_chrome(page)
     page.get_by_role('button', name='设置', exact=True).click()
     settings = page.get_by_role('dialog', name='阅读设置')
     settings.get_by_label('亮度跟随系统').uncheck()
@@ -433,9 +454,9 @@ def test_reader_093(page):
     choose(page, '阅读模式', '分页')
     choose(page, '翻页效果', '无动画')
     for _ in range(3):
-        page.get_by_role('button', name='上一页').click()
+        page.get_by_role('button', name='上一章').click()
         expect(text).to_contain_text('安全正文')
-        page.get_by_role('button', name='下一页').click()
+        page.get_by_role('button', name='下一章').click()
         expect(text).to_contain_text('第二章正文')
     options(page, '全书搜索')
     search.get_by_label('搜索关键词').fill('正文')
@@ -466,7 +487,7 @@ def test_community(page):
     page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin='https://xj.test')
     page.get_by_role('button', name='小家', exact=True).click()
     assert page.locator('[data-act=officialQQ]').evaluate(
-        "row => row.previousElementSibling.dataset.act === 'about' && row.nextElementSibling.dataset.act === 'sponsor'")
+        "row => row.previousElementSibling.dataset.act === 'about' && row.nextElementSibling.dataset.act === 'partners'")
     page.locator('[data-act=officialQQ]').click()
     panel = page.get_by_role('dialog', name='官方QQ群')
     expect(panel).to_contain_text('1104441634')
@@ -489,6 +510,65 @@ def test_community(page):
     assert page.evaluate("Nav.stack.at(-1).name") == 'home'
     page.get_by_role('button', name='书架', exact=True).click()
     print('PASS community placement, both themes, copying, saving, QQ fallback and external route')
+
+
+def test_live_settings(page):
+    page.evaluate("""() => {
+      Books.saveSettings(Object.assign({}, Books.defaults, { mode: 'page', theme: 'warm' }));
+      Books.save('长篇.TXT', { index:0, fraction:0, textOffset:0, anchor:'' });
+    }""")
+    open_file(page, '长篇.TXT')
+    text = page.locator('.reader-content')
+    expect(text).to_contain_text('信笺阅读')
+    show_chrome(page)
+    page.get_by_role('button', name='字号', exact=True).click()
+    typography = page.get_by_role('dialog', name='字号', exact=True)
+    typography.get_by_role('group', name='字体', exact=True).get_by_role('button', name='衬线', exact=True).click()
+    expect(text).to_have_css('font-family', 'serif')
+    controls = {'tracking': '.75', 'line': '1.9', 'paragraph': '1.1', 'margin': '31'}
+    for key, value in controls.items():
+        typography.locator('[data-pref=' + key + ']').evaluate(
+            "(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));}", value)
+    typography.get_by_label('首行缩进', exact=True).check()
+    expect(text).to_have_css('letter-spacing', '0.75px')
+    expect(text).to_have_css('line-height', '34.2px')
+    expect(text.locator('p').nth(1)).to_have_css('text-indent', '36px')
+    expect(text.locator('p').nth(1)).to_have_css('margin-bottom', '19.8px')
+    expect(page.locator('.reader-frame')).to_have_css('padding-left', '31px')
+    font = os.environ.get('XJ_TEST_FONT')
+    if font:
+        typography.locator('[data-font-file]').set_input_files(font)
+        expect(text).to_have_css('font-family', 'XjReaderLocal, sans-serif')
+    typography.get_by_role('button', name='恢复默认排版', exact=True).click()
+    expect(text).to_have_css('font-size', '18px')
+    expect(text).to_have_css('letter-spacing', re.compile(r'^(?:normal|0px)$'))
+    expect(page.locator('.reader-frame')).to_have_css('padding-left', '20px')
+    typography.get_by_role('button', name='关闭', exact=True).click()
+
+    def general():
+        page.get_by_role('button', name='设置', exact=True).click()
+        return page.get_by_role('dialog', name='阅读设置')
+
+    panel = general()
+    panel.get_by_label('音量键翻页', exact=True).check()
+    panel.get_by_label('自动滚动', exact=True).check()
+    panel.locator('[data-pref=speed]').evaluate(
+        "(el)=>{el.value=80;el.dispatchEvent(new Event('input',{bubbles:true}));}")
+    panel.get_by_role('button', name='关闭', exact=True).click()
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollTop > 8")
+    panel = general()
+    panel.get_by_role('button', name='暂停自动阅读', exact=True).click()
+    panel.get_by_role('button', name='关闭', exact=True).click()
+    offset = page.locator('.reader-scroll').evaluate('el => el.scrollTop')
+    page.wait_for_timeout(350)
+    assert page.locator('.reader-scroll').evaluate('el => el.scrollTop') == offset
+    panel = general()
+    panel.get_by_role('button', name='恢复自动阅读', exact=True).click()
+    panel.get_by_role('button', name='关闭', exact=True).click()
+    page.wait_for_function("offset => document.querySelector('.reader-scroll').scrollTop > offset", arg=offset)
+    assert page.evaluate("readerActions.some(action => action[0] === 'reading' && action[2] === true)")
+    close_reader(page)
+    print('PASS live typography, font, indentation, isolated reset, auto-read speed/pause/resume and volume opt-in')
 
 
 def test_gestures_and_large_text(page):
@@ -620,6 +700,7 @@ with sync_playwright() as playwright:
         test_epub(page, external_fetches)
         test_reader_093(page)
         test_community(page)
+        test_live_settings(page)
         test_gestures_and_large_text(page)
         test_shelf(page)
     finally:

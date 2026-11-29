@@ -24,7 +24,7 @@ function shellTap(bounds) {
   at('shell', 'input', 'tap', String(Math.round((coords[0] + coords[2]) / 2)), String(Math.round((coords[1] + coords[3]) / 2)));
 }
 
-function documentNode(pattern) {
+function documentNode(pattern, optional = false) {
   const dump = '/sdcard/xj-rectification-window.xml';
   at('shell', 'uiautomator', 'dump', dump);
   const xml = at('shell', 'cat', dump);
@@ -35,6 +35,7 @@ function documentNode(pattern) {
       if (bounds) return bounds[1];
     }
   }
+  if (optional) return null;
   throw new Error('Android document picker did not show ' + pattern);
 }
 
@@ -47,11 +48,10 @@ async function main() {
   const click = selector => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const read = "document.querySelector('.reader-content')";
   const viewport = "document.querySelector('.reader-scroll')";
-  const next = () => click('.reader-controls [data-act=next]');
-  const previous = () => click('.reader-controls [data-act=previous]');
+  const next = () => run(viewport + ".dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
   try {
     await until("typeof Projects !== 'undefined' && Projects.available()");
-    assert.match(at('shell', 'dumpsys', 'package', appId), /versionCode=42\b/);
+    assert.match(at('shell', 'dumpsys', 'package', appId), /versionCode=43\b/);
     if (process.env.XJ_LEGACY_SNAPSHOT) {
       const before = JSON.parse(readFileSync(process.env.XJ_LEGACY_SNAPSHOT, 'utf8'));
       const after = await run("(async () => ({exists: await Bridge.exists('xj093-device-reader.txt'), reader: Books.record('xj093-device-reader.txt')}))()");
@@ -109,9 +109,9 @@ async function main() {
             const rect = image.getBoundingClientRect();
             return { top: rect.top, bottom: rect.bottom, natural: image.naturalHeight };
           });
+          const reader = view.closest('.reader-view'), edges = reader.getBoundingClientRect(), css = getComputedStyle(reader);
           return { columns, checked, invalid, total, width, pictures, top: box.top, bottom: box.bottom,
-            safe: box.top >= document.querySelector('.reader-bar').getBoundingClientRect().bottom - .5 &&
-              box.bottom <= document.querySelector('.reader-controls').getBoundingClientRect().top + .5 };
+            safe: box.top >= edges.top + parseFloat(css.paddingTop) - .5 && box.bottom <= edges.bottom - parseFloat(css.paddingBottom) + .5 };
         })()`);
         assert.equal(geometry.invalid, '', name);
         assert.ok(geometry.safe, name + ' toolbar intersections');
@@ -127,13 +127,13 @@ async function main() {
           assert.equal(await run(viewport + '.scrollTop'), 0, 'unexpected vertical clipping');
           seen += geometry.columns[page] || 0;
           pages++;
-          if (await run("document.querySelector('.reader-controls [data-act=next]').disabled")) break;
+          if (chapter === 4 && page === geometry.total - 1) break;
           await next();
         }
         assert.equal(seen, geometry.checked);
         letters += seen;
         chapterCount++;
-        if (await run("document.querySelector('.reader-controls [data-act=next]').disabled")) break;
+        if (chapter === 4) break;
         assert.ok(chapterCount < 12, 'chapter traversal did not terminate');
         if (await run(`${read}.querySelector('img') !== null`)) await run(`${read}.querySelector('img').decode()`);
       }
@@ -166,15 +166,16 @@ async function main() {
       at('shell', 'input', 'tap', String(point[0]), String(point[1]));
     }
     await tapCentre();
-    await until("document.querySelector('.reader-bar').hidden");
-    assert.ok(await run(viewport + '.clientHeight') > shown + 40);
+    await until("document.querySelector('.reader-view').dataset.chrome === 'open'");
+    assert.equal(await run(viewport + '.clientHeight'), shown);
     assert.ok(await anchorVisible());
     await tapCentre();
-    await until("!document.querySelector('.reader-bar').hidden");
+    await until("document.querySelector('.reader-view').dataset.chrome === 'closed'");
     assert.equal(await run(viewport + '.clientHeight'), shown);
     assert.ok(await anchorVisible());
     screenshot('01-reading.png');
-    await click('.reader-bar [data-act=settings]');
+    await tapCentre();
+    await click('.reader-tool-row [data-act=settings]');
     await until("document.querySelectorAll('.reader-theme-options button').length === 5");
     const palettes = { system: null, light: 'rgb(255, 255, 255)', dark: 'rgb(0, 0, 0)',
       eye: 'rgb(232, 238, 220)', warm: 'rgb(246, 237, 220)' };
@@ -184,12 +185,14 @@ async function main() {
       if (color) assert.equal(style, color);
       assert.ok(await run("document.querySelector('.reader-theme-options [aria-pressed=true] .reader-theme-sample').textContent.includes('Aa')"));
     }
+    await click('.reader-settings-sheet .workspace-sheet-close');
+    await click('.reader-tool-row [data-act=type]');
     await click('[data-size-step="1"]');
     assert.equal(await run(`getComputedStyle(${read}).fontSize`), '23px');
     assert.ok(await anchorVisible());
-    assert.equal(await run("document.querySelector('.reader-settings-sheet select')"), null);
+    assert.equal(await run("document.querySelector('.reader-type-sheet select')"), null);
     screenshot('02-reading-settings.png');
-    await click('.reader-settings-sheet .workspace-sheet-close');
+    await click('.reader-type-sheet .workspace-sheet-close');
     await run("Nav.tab('shelf')");
     await until("document.querySelector('.shelf-view [data-act=projects]')");
     const shortcuts = await run(`[...document.querySelectorAll('.shelf-view .workspace-shortcuts button')].map(button => {
@@ -257,10 +260,21 @@ async function main() {
 
     await click('[data-project-action=export]');
     await wait(600);
-    shellTap(documentNode(/content-desc="(?:显示根目录|顯示根目錄|Show roots|Open navigation drawer)"/));
-    shellTap(documentNode(/text="(?:下载|下載|Downloads)" resource-id="android:id\/title"/));
-    shellTap(documentNode(/text="(?:保存|檔案儲存|儲存|存储|Save|SAVE)"|resource-id="[^"]+:id\/(?:action_menu_save|button_save|save)"/));
-    await until("document.querySelector('.toast')?.textContent.includes('ZIP 已保存')");
+    if (!documentNode(/text="(?:下载|下載|Downloads)" resource-id="[^"]+:id\/breadcrumb_text"/, true)) {
+      shellTap(documentNode(/content-desc="(?:显示根目录|顯示根目錄|Show roots|Open navigation drawer)"/));
+      shellTap(documentNode(/text="(?:下载|下載|Downloads)" resource-id="android:id\/title"/));
+    }
+    if (documentNode(/text="(?:保存文档|儲存文件|Save document)" resource-id=""/, true)) {
+      at('shell', 'input', 'keyevent', '4');
+    }
+    shellTap(documentNode(/text="(?:保存|檔案儲存|儲存|存储|Save|SAVE)" resource-id="(?:android:id\/button1|[^"]+:id\/(?:action_menu_save|button_save|save))"/));
+    try {
+      await until("document.querySelector('.toast')?.textContent.includes('ZIP 已保存')");
+    } catch (error) {
+      const active = at('shell', 'dumpsys', 'activity', 'activities').split(/\r?\n/).find(line => /topResumedActivity=/.test(line));
+      const toast = await run("document.querySelector('.toast')?.textContent");
+      throw new Error('Project export was not confirmed: ' + active + ' / ' + (toast || 'no toast'), {cause: error});
+    }
     const path = at('shell', `find /sdcard/Download /sdcard/Documents -type f -name '${name}.zip' 2>/dev/null | head -n 1`);
     assert.ok(path, 'ZIP saved by Android picker could not be found');
     const zip = execFileSync(adb, target.concat('exec-out', 'cat', path)).toString('base64');

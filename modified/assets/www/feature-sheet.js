@@ -2,7 +2,8 @@
 'use strict';
 
 var FeatureSheet = (function () {
-  function open(owner, trigger, title, body, variant, onClose) {
+  function open(owner, trigger, title, body, variant, onClose, options) {
+    options = options || {};
     var mask = document.createElement('div');
     mask.className = 'mask workspace-sheet-mask';
     mask.innerHTML = '<section class="sheet workspace-sheet feature-sheet ' + (variant || '') +
@@ -13,6 +14,7 @@ var FeatureSheet = (function () {
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></header>' +
       '<div class="feature-sheet-body">' + body + '</div></section>';
     var closeButton = mask.querySelector('.workspace-sheet-close');
+    var panel = mask.querySelector('.feature-sheet');
     var previousInert = $app.inert, closing = false, after, layer;
     document.body.appendChild(mask);
     $app.inert = true;
@@ -34,7 +36,8 @@ var FeatureSheet = (function () {
       }, immediately);
     }
 
-    GestureMotion.workspaceSheet(mask, function () { close(); }, owner, function () { return Back.isTop(layer); });
+    GestureMotion.workspaceSheet(mask, function () { close(); }, options.staticBackground ? null : owner,
+      function () { return Back.isTop(layer); }, options.openDuration);
     closeButton.onclick = function () { close(); };
     mask.onclick = function (event) { if (event.target === mask) close(); };
     mask.addEventListener('keydown', function (event) {
@@ -51,7 +54,7 @@ var FeatureSheet = (function () {
       }
     });
     closeButton.focus({ preventScroll: true });
-    return { body: mask.querySelector('.feature-sheet-body'), close: close, dispose: function () { close(null, true); } };
+    return { panel: panel, body: mask.querySelector('.feature-sheet-body'), close: close, dispose: function () { close(null, true); } };
   }
   return { open: open };
 })();
@@ -64,14 +67,6 @@ var NativeActions = {
     }
   },
   available: function (method) { return !!window.XinJianActions && typeof window.XinJianActions[method] === 'function'; },
-  openWorldWeaveHome: function () {
-    var result;
-    try { result = NativeActions.call('openWorldWeaveHome'); } catch (error) {}
-    if (result !== 'pending') {
-      if (result === 'unconfigured') toast('WorldWeave 主页跳转尚未启用');
-      else window.__xjWorldWeaveUnavailable();
-    }
-  },
   copy: async function (value) {
     try { await navigator.clipboard.writeText(value); return true; } catch (error) {}
     var old = document.activeElement, field = document.createElement('textarea');
@@ -87,5 +82,3 @@ var NativeActions = {
     return success;
   }
 };
-
-window.__xjWorldWeaveUnavailable = function () { toast('暂时无法打开 WorldWeave'); };

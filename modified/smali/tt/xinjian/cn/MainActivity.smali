@@ -2956,6 +2956,14 @@
 
     invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
 
+    new-instance v1, Ltt/xinjian/cn/PartnerActions;
+
+    invoke-direct {v1, p0, v0}, Ltt/xinjian/cn/PartnerActions;-><init>(Landroid/app/Activity;Landroid/webkit/WebView;)V
+
+    const-string v2, "XinJianPartners"
+
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
+
     .line 632
     iget-object v0, p0, Ltt/xinjian/cn/MainActivity;->web:Landroid/webkit/WebView;
 

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "worldweave",
+    "name": "世界织卷",
+    "englishName": "WorldWeave",
+    "author": "早安",
+    "qq": "3335750182",
+    "description": "多功能MC工具箱",
+    "icon": "partners/worldweave/icon.jpg",
+    "screenshots": [],
+    "packageName": "com.worldbox.app",
+    "downloadUrl": "https://worldbox123.netlify.app",
+    "deepLink": null,
+    "version": "2.3.5",
+    "size": 25600876
+  }
+]

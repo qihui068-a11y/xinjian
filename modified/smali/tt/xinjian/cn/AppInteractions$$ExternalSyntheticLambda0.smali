@@ -9,11 +9,9 @@
 # instance fields
 .field public final synthetic f$0:Ltt/xinjian/cn/AppInteractions;
 
-.field public final synthetic f$1:Ljava/lang/String;
-
 
 # direct methods
-.method public synthetic constructor <init>(Ltt/xinjian/cn/AppInteractions;Ljava/lang/String;)V
+.method public synthetic constructor <init>(Ltt/xinjian/cn/AppInteractions;)V
     .locals 0
 
     .line 0
@@ -21,22 +19,18 @@
 
     iput-object p1, p0, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;->f$0:Ltt/xinjian/cn/AppInteractions;
 
-    iput-object p2, p0, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;->f$1:Ljava/lang/String;
-
     return-void
 .end method
 
 
 # virtual methods
 .method public final run()V
-    .locals 2
+    .locals 1
 
     .line 0
     iget-object v0, p0, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;->f$0:Ltt/xinjian/cn/AppInteractions;
 
-    iget-object v1, p0, Ltt/xinjian/cn/AppInteractions$$ExternalSyntheticLambda0;->f$1:Ljava/lang/String;
-
-    invoke-virtual {v0, v1}, Ltt/xinjian/cn/AppInteractions;->lambda$saveInBackground$7$tt-xinjian-cn-AppInteractions(Ljava/lang/String;)V
+    invoke-virtual {v0}, Ltt/xinjian/cn/AppInteractions;->lambda$saveQQImage$5$tt-xinjian-cn-AppInteractions()V
 
     return-void
 .end method

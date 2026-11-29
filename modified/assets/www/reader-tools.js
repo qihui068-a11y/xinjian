@@ -8,6 +8,7 @@ var ReaderTools = (function () {
     lines.forEach(function (line) {
       var paragraph = document.createElement('p');
       if (!line.trim()) paragraph.className = 'reader-empty-line';
+      else if (/^\s*(?:第\s*[0-9０-９零〇一二两三四五六七八九十百千万上中下]+\s*[章节卷回部篇集]|chapter\s+(?:\d+|[ivxlcdm]+)\b)/i.test(line)) paragraph.className = 'reader-heading-line';
       paragraph.textContent = line;
       fragment.appendChild(paragraph);
     });
