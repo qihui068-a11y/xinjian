@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'">
+<title>信笺 CodeMirror 输入实验</title>
+<link rel="stylesheet" href="/cm6-lab/lab.css">
+<header>
+  <div class="lab-heading">
+    <strong>CodeMirror 6 输入实验</strong>
+    <button type="button" id="theme" aria-pressed="false">黑色</button>
+  </div>
+  <nav aria-label="实验文件">
+    <button type="button" id="fileA" aria-pressed="true">src/main.js</button>
+    <button type="button" id="fileB" aria-pressed="false">tests/main.js</button>
+    <button type="button" id="control" aria-pressed="false">原生输入对照</button>
+  </nav>
+  <div class="lab-controls">
+    <button type="button" id="blur">移开焦点</button>
+    <label><input type="checkbox" id="trace"> 输入诊断</label>
+  </div>
+</header>
+<main id="host" aria-label="实验代码"></main>
+<footer>
+  <div id="tools" aria-label="编程符号与历史">
+    <button type="button" data-insert="()">()</button>
+    <button type="button" data-insert="{}">{}</button>
+    <button type="button" data-insert=";">;</button>
+    <button type="button" id="undo">撤销</button>
+    <button type="button" id="redo">重做</button>
+  </div>
+  <output id="status" aria-live="polite">已打开实验文件</output>
+</footer>
+<script type="module" src="/cm6-lab/editor.js"></script>

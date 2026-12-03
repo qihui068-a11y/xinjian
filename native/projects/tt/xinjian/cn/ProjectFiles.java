@@ -17,6 +17,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -57,7 +60,10 @@ public final class ProjectFiles {
         directory(root);
         switch (operation) {
             case "list": return list();
-            case "create": return create(path, null);
+            case "create": return create(path, null, null);
+            case "createTemplate":
+                if (value.length() > 65536) throw new ProjectError("工程模板过大。");
+                return create(path, null, new JSONObject(value));
             case "importBegin": return begin(path);
             case "importChunk": return append(id, path, value);
             case "importFinish": return finish(id, path);
@@ -73,6 +79,23 @@ public final class ProjectFiles {
             return info;
         }
         if ("export".equals(operation)) return export(files, info);
+        if ("renameProject".equals(operation)) {
+            uniqueName(path, id);
+            info.put("name", path);
+            save(project, info);
+            return info;
+        }
+        if ("deleteProject".equals(operation)) {
+            File removed = new File(root, ".deleted-" + UUID.randomUUID());
+            if (!project.renameTo(removed)) throw new IOException();
+            erase(removed);
+            return true;
+        }
+        if ("entry".equals(operation) && path.isEmpty()) {
+            info.put("entry", "");
+            save(project, info);
+            return true;
+        }
         File file = resolve(files, path);
         switch (operation) {
             case "mkdir":
@@ -88,16 +111,42 @@ public final class ProjectFiles {
                 String contents = text(file, MAX_TEXT);
                 if (contents.indexOf('\0') >= 0) throw new ProjectError("这个文件含有二进制内容，可以随工程原样导出。");
                 return contents;
-            case "write":
-                if (!file.isFile()) throw new ProjectError("文件已不存在。");
-                byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
-                if (utf8.length > MAX_TEXT) throw new ProjectError("可编辑文本最大为 8 MiB。");
-                File pending = File.createTempFile(".write-", ".tmp", project);
+            case "bytes":
+                if (!file.isFile() || file.length() > MAX_TEXT) throw new ProjectError("运行快照单个文件最大为 8 MiB。");
+                try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                    transfer(in, bytes, MAX_TEXT);
+                    return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+                }
+            case "importAsset":
+                requireParent(file);
+                requireRoom(files, 1);
+                if (value.length() > 5592410) throw new ProjectError("导入文件最多 4 MiB。");
+                byte[] asset = Base64.decode(value, Base64.DEFAULT);
+                if (asset.length > 4 * 1024 * 1024 || file.exists()) throw new ProjectError("文件过大或目标已存在。");
+                File staging = File.createTempFile(".import-", ".tmp", project);
                 try {
-                    try (FileOutputStream out = new FileOutputStream(pending)) { out.write(utf8); out.getFD().sync(); }
-                    if (!pending.renameTo(file)) throw new IOException();
-                } finally { pending.delete(); }
+                    try (FileOutputStream out = new FileOutputStream(staging)) { out.write(asset); out.getFD().sync(); }
+                    if (!staging.renameTo(file)) throw new IOException();
+                } finally { staging.delete(); }
                 return true;
+            case "preview":
+                if (!file.isFile() || !ProjectPreview.isDocument(path)) throw new ProjectError("请选择工程中的 HTML 文件。");
+                ProjectPreview preview;
+                try { preview = ProjectPreview.freeze(files); }
+                catch (IOException error) { throw new ProjectError(error.getMessage()); }
+                if (!preview.contains(path)) throw new ProjectError("预览入口不在可访问的静态资源中。");
+                activity.runOnUiThread(() -> preview.show(activity, path));
+                return true;
+            case "write":
+                return write(project, file, value);
+            case "writeExpected":
+                if (value.length() > MAX_TEXT * 12 + 1024) throw new ProjectError("保存请求过大。");
+                JSONObject edit = new JSONObject(value);
+                String desired = edit.getString("text");
+                String onDisk = text(file, MAX_TEXT);
+                if (onDisk.equals(desired)) return true;
+                if (!onDisk.equals(edit.getString("expected"))) throw new ProjectError("磁盘文件已变化。");
+                return write(project, file, desired);
             case "entry":
                 if (!file.isFile()) throw new ProjectError("入口必须是工程中的文件。");
                 info.put("entry", path);
@@ -124,25 +173,75 @@ public final class ProjectFiles {
         return out;
     }
 
-    private JSONObject create(String name, File zip) throws Exception {
+    private static boolean write(File project, File file, String value) throws Exception {
+        if (!file.isFile()) throw new ProjectError("文件已不存在。");
+        byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > MAX_TEXT) throw new ProjectError("可编辑文本最大为 8 MiB。");
+        File pending = File.createTempFile(".write-", ".tmp", project);
+        try {
+            try (FileOutputStream out = new FileOutputStream(pending)) { out.write(utf8); out.getFD().sync(); }
+            if (!pending.renameTo(file)) throw new IOException();
+        } finally { pending.delete(); }
+        return true;
+    }
+
+    private void uniqueName(String name, String current) throws Exception {
         component(name);
         JSONArray existing = list();
         for (int i = 0; i < existing.length(); i++) {
-            if (name.equalsIgnoreCase(existing.getJSONObject(i).getString("name"))) {
+            JSONObject item = existing.getJSONObject(i);
+            if (!current.equals(item.getString("id")) && name.equalsIgnoreCase(item.getString("name"))) {
                 throw new ProjectError("已有同名工程，请换一个工程名称。");
             }
         }
+    }
+
+    private JSONObject create(String name, File zip, JSONObject template) throws Exception {
+        uniqueName(name, "");
         String id = UUID.randomUUID().toString();
         File stage = new File(root, ".stage-" + id), files = new File(stage, "files");
         try {
             directory(files);
-            String entry = zip == null ? "" : unpack(zip, files);
+            String entry = zip == null ? (template == null ? "" : seed(files, template)) : unpack(zip, files);
             JSONObject info = new JSONObject().put("id", id).put("name", name).put("entry", entry)
                     .put("opened", System.currentTimeMillis());
             save(stage, info);
             if (!stage.renameTo(new File(root, id))) throw new IOException();
             return info;
         } finally { erase(stage); }
+    }
+
+    private static String seed(File folder, JSONObject template) throws Exception {
+        JSONArray entries = template.getJSONArray("files");
+        if (entries.length() > 32) throw new ProjectError("工程模板文件过多。");
+        Map<String, String> seen = new HashMap<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject item = entries.getJSONObject(i);
+            String path = item.getString("path");
+            File file = resolve(folder, path);
+            rejectCaseConflict(seen, path);
+            directory(file.getParentFile());
+            if (file.exists()) throw new ProjectError("模板含重复文件。");
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(item.getString("text").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        String entry = template.optString("entry");
+        if (!entry.isEmpty() && !resolve(folder, entry).isFile()) throw new ProjectError("模板入口不存在。");
+        return entry;
+    }
+
+    private static void rejectCaseConflict(Map<String, String> seen, String path) throws ProjectError {
+        int end = 0;
+        do {
+            int next = path.indexOf('/', end);
+            end = next < 0 ? path.length() : next;
+            String prefix = path.substring(0, end);
+            String prior = seen.put(prefix.toLowerCase(Locale.ROOT), prefix);
+            if (prior != null && !prior.equals(prefix)) throw new ProjectError("路径存在大小写冲突。");
+            if (end == path.length()) return;
+            end++;
+        } while (end < path.length());
     }
 
     private File project(String id) throws Exception {
@@ -315,7 +414,7 @@ public final class ProjectFiles {
 
     private Object finish(String token, String name) throws Exception {
         if (!tokenMatches(token) || importZip.length() != importLength) throw new ProjectError("ZIP 未完整读取。");
-        try { return create(name, importZip); } finally { cancel(token); }
+        try { return create(name, importZip, null); } finally { cancel(token); }
     }
 
     private boolean tokenMatches(String token) { return importZip != null && importZip.getName().equals(token); }
@@ -328,15 +427,18 @@ public final class ProjectFiles {
         long bytes = 0;
         String entry = "";
         java.util.HashSet<String> seen = new java.util.HashSet<>();
+        Map<String, String> cases = new HashMap<>();
         int expected;
         try (ZipFile directory = new ZipFile(zip)) { expected = directory.size(); }
         if (expected > MAX_ENTRIES + 1) throw new ProjectError("ZIP 内有过多文件。");
+        rejectZipLinks(zip, expected);
         try (ZipInputStream stream = new ZipInputStream(new BufferedInputStream(new FileInputStream(zip)))) {
             for (ZipEntry item; (item = stream.getNextEntry()) != null;) {
                 String path = item.getName();
                 if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
                 if (++entries > MAX_ENTRIES + 1) throw new ProjectError("ZIP 内有过多文件。");
                 if (!seen.add(path)) throw new ProjectError("ZIP 内含重复路径。");
+                rejectCaseConflict(cases, path);
                 if (path.equals(ZIP_METADATA) && !item.isDirectory()) {
                     ByteArrayOutputStream data = new ByteArrayOutputStream();
                     transfer(stream, data, 16 * 1024);
@@ -356,6 +458,46 @@ public final class ProjectFiles {
         if (expected != entries) throw new ProjectError("ZIP 文件不完整。");
         tree(files);
         return !entry.isEmpty() && resolve(files, entry).isFile() ? entry : "";
+    }
+
+    private static int shortLE(RandomAccessFile file) throws IOException {
+        return Short.reverseBytes(file.readShort()) & 0xffff;
+    }
+
+    private static long intLE(RandomAccessFile file) throws IOException {
+        return Integer.reverseBytes(file.readInt()) & 0xffffffffL;
+    }
+
+    /** ZIP unix mode is stored in the central directory rather than the local file header. */
+    private static void rejectZipLinks(File archive, int entries) throws IOException {
+        try (RandomAccessFile file = new RandomAccessFile(archive, "r")) {
+            byte[] tail = new byte[(int) Math.min(file.length(), 65557)];
+            file.seek(file.length() - tail.length);
+            file.readFully(tail);
+            ByteBuffer bytes = ByteBuffer.wrap(tail).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            for (int at = tail.length - 22; at >= 0; at--) {
+                if (bytes.getInt(at) != 0x06054b50 || at + 22 + (bytes.getShort(at + 20) & 0xffff) != tail.length) continue;
+                if (bytes.getShort(at + 4) != 0 || bytes.getShort(at + 6) != 0 ||
+                        (bytes.getShort(at + 10) & 0xffff) != entries) break;
+                long position = bytes.getInt(at + 16) & 0xffffffffL;
+                long finish = position + (bytes.getInt(at + 12) & 0xffffffffL);
+                if (finish != file.length() - tail.length + at) break;
+                for (int i = 0; i < entries; i++) {
+                    if (position + 46 > finish) throw new ProjectError("ZIP 目录不完整。");
+                    file.seek(position);
+                    if (intLE(file) != 0x02014b50) throw new ProjectError("ZIP 目录不完整。");
+                    file.seek(position + 28);
+                    int extra = shortLE(file) + shortLE(file) + shortLE(file);
+                    file.seek(position + 38);
+                    long attrs = intLE(file);
+                    if (((attrs >>> 16) & 0170000) == 0120000) throw new ProjectError("ZIP 含不安全的符号链接。");
+                    position += 46L + extra;
+                }
+                if (position == finish) return;
+                break;
+            }
+        }
+        throw new ProjectError("ZIP 目录格式无效。");
     }
 
     private boolean export(File files, JSONObject info) throws Exception {

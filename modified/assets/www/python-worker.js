@@ -5,6 +5,56 @@ const sharedInput = self.crossOriginIsolated === true && typeof SharedArrayBuffe
 const promiseInput = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 self.postMessage({ kind: 'input-capabilities', shared: sharedInput });
 
+function projectPath(path) {
+  return typeof path === 'string' && path.length <= 800 && path.split('/').length <= 32 &&
+    path.split('/').every(part => part && part.trim() === part && part !== '.' && part !== '..' &&
+      !/[\\:\u0000-\u001f\u007f]/.test(part));
+}
+
+function mountProject(py, job) {
+  const {entry, cwd, args, files} = job.project;
+  if (!projectPath(entry) || (cwd && !projectPath(cwd)) || !Array.isArray(files) || files.length > 512) {
+    throw new Error('Python 工程快照无效。');
+  }
+  const original = new Set();
+  const decoder = new TextDecoder('utf-8', {fatal: true});
+  const code = [];
+  let size = 0;
+  const root = '/project';
+  py.FS.mkdir(root);
+  for (const file of files) {
+    if (!projectPath(file.path) || original.has(file.path) || !(file.data instanceof ArrayBuffer)) {
+      throw new Error('Python 工程快照含无效文件。');
+    }
+    size += file.data.byteLength;
+    if (size > 16 * 1024 * 1024) throw new Error('Python 工程快照超过 16 MiB。');
+    const path = root + '/' + file.path;
+    py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+    py.FS.writeFile(path, new Uint8Array(file.data));
+    original.add(file.path);
+    if (/\.(py|pyw|python)$/i.test(path)) {
+      try { code.push(decoder.decode(file.data)); } catch (_) { /* Leave encoded imported modules to Python. */ }
+    }
+  }
+  if (!original.has(entry)) throw new Error('入口未包含在 Python 快照中。');
+  const directory = cwd ? root + '/' + cwd : root;
+  const filename = root + '/' + entry;
+  py.FS.mkdirTree(directory);
+  py.FS.chdir(directory);
+  py.globals.set('__file__', filename);
+  py.globals.set('_xj_config_json', JSON.stringify({
+    argv: [filename].concat(args), directories: [...new Set([filename.slice(0, filename.lastIndexOf('/')), directory, root])]
+  }));
+  py.runPython(`import sys as _xj_sys
+from json import loads as _xj_parse
+_xj_config = _xj_parse(_xj_config_json)
+_xj_sys.argv = _xj_config["argv"]
+_xj_sys.path[:0] = _xj_config["directories"]
+_xj_sys.dont_write_bytecode = True
+del _xj_parse, _xj_config, _xj_config_json, _xj_sys`);
+  return {original, code};
+}
+
 // When WASM needs synchronous stdin, the main thread writes to shared memory or the Android service.
 async function openSynchronousInput(job, emit, indexURL, allowNative) {
   const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -202,10 +252,19 @@ del _xj_builtins, _xj_sys, _xj_can_run_sync, _xj_run_sync, _xj_readline, _xj_inp
 
     py.FS.mkdir('/input');
     py.FS.mkdir('/output');
-    for (const file of job.files) py.FS.writeFile('/input/' + file.name, new Uint8Array(file.data));
-    py.FS.chdir('/output');
+    for (const file of job.files || []) py.FS.writeFile('/input/' + file.name, new Uint8Array(file.data));
+    const mounted = job.project ? mountProject(py, job) : null;
+    if (!mounted) py.FS.chdir('/output');
     py.runPython('import os as _xj_os\n_xj_os.environ["MPLBACKEND"] = "Agg"');
-    await py.loadPackagesFromImports(job.source, { messageCallback() {}, errorCallback() {} });
+    const packageOptions = { messageCallback() {}, errorCallback() {} };
+    await py.loadPackagesFromImports(job.source, packageOptions);
+    if (mounted) {
+      for (const module of mounted.code) {
+        if (module !== job.source && /(?:^|\n)[ \t]*(?:import |from )/.test(module)) {
+          await py.loadPackagesFromImports(module, packageOptions);
+        }
+      }
+    }
     if (py.loadedPackages.matplotlib) {
       py.runPython(`from matplotlib import pyplot as _xj_plt
 _xj_plot_count = 0
@@ -224,9 +283,25 @@ _xj_plt.show = _xj_show`);
     if (result && result.destroy) result.destroy();
     let count = 0;
     let total = 0;
-    for (const name of py.FS.readdir('/output')) {
-      if (!/^[^/\\:\u0000-\u001f\u007f]{1,100}$/.test(name) || name === '.' || name === '..') continue;
-      const path = '/output/' + name;
+    const observed = [];
+    let walked = 0;
+    function collect(root, relative, original, depth) {
+      if (depth > 32 || walked > 2048) return;
+      for (const name of py.FS.readdir(root + relative)) {
+        if (!/^[^/\\:\u0000-\u001f\u007f]{1,100}$/.test(name) || name.startsWith('.')) continue;
+        if (++walked > 2048) return;
+        const subpath = relative + '/' + name;
+        const info = py.FS.lstat(root + subpath);
+        if (py.FS.isDir(info.mode) && name !== '__pycache__') collect(root, subpath, original, depth + 1);
+        if (py.FS.isFile(info.mode) && (!original || !original.has(subpath.slice(1)))) {
+          observed.push({path: root + subpath, name: subpath.slice(1).replace(/\//g, '_')});
+        }
+      }
+    }
+    collect('/output', '', null, 0);
+    if (mounted) collect('/project', '', mounted.original, 0);
+    for (const {path, name} of observed) {
+      if (name.length > 100) continue;
       const info = py.FS.lstat(path);
       if (!py.FS.isFile(info.mode)) continue;
       if (info.size > fileLimit || total + info.size > fileLimit * 2 || count >= 8) {

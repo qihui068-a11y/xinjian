@@ -12,7 +12,8 @@ function projectShortcut(action, icon, label, detail) {
     '<span><strong>' + label + '</strong><small>' + detail + '</small></span></button>';
 }
 
-VIEWS.projects = function (el) {
+VIEWS.projects = function (el, params) {
+  params = params || {};
   el.classList.add('shelf-view', 'projects-view');
   el.innerHTML = projectHeading('工程管理', '代码工程') +
     '<div class="scroll workspace-content projects-content">' +
@@ -28,13 +29,15 @@ VIEWS.projects = function (el) {
   var input = el.querySelector('[type=search]'), picker = el.querySelector('[type=file]');
   var message = el.querySelector('[role=status]'), recent = el.querySelector('[data-project-recent]');
   var list = el.querySelector('[data-project-list]');
+  var scroller = el.querySelector('.projects-content');
   var all = [], disposed = false, busy = false;
 
   function rows(items) {
     return items.map(function (item) {
-      return '<button type="button" class="project-card" data-project-id="' + esc(item.id) + '">' + svg('folder-code') +
+      return '<div class="pro-project-card"><button type="button" class="project-card" data-project-id="' + esc(item.id) + '">' + svg('folder-code') +
         '<span><strong>' + esc(item.name) + '</strong><small>' + esc(item.entry || '入口未设置') +
-        '</small></span>' + svg('chevron') + '</button>';
+        '</small></span>' + svg('chevron') + '</button><button type="button" class="icon-btn" data-project-menu="' +
+        esc(item.id) + '" aria-label="' + esc(item.name) + '的工程操作">' + svg('more') + '</button></div>';
     }).join('');
   }
   function render() {
@@ -51,11 +54,33 @@ VIEWS.projects = function (el) {
     message.textContent = text || '';
   }
   function open(item) {
-    if (!disposed && item) Nav.go('project', { id: item.id, name: item.name });
+    if (!disposed && item) Nav.go('ide', { id: item.id, name: item.name });
   }
   input.addEventListener('input', render);
   el.addEventListener('click', async function (event) {
     var item = event.target.closest('[data-project-id]'), button = event.target.closest('[data-project-action]');
+    var menu = event.target.closest('[data-project-menu]');
+    if (menu && !busy) {
+      var project = all.find(candidate => candidate.id === menu.dataset.projectMenu);
+      try {
+        var choice = await popover([
+          {ico:'pencil', label:'重命名工程',value:'rename'}, {ico:'share', label:'导出 ZIP',value:'export'},
+          {ico:'trash', label:'删除工程',value:'delete'}
+        ], menu);
+        if (!choice || disposed || !project) return;
+        if (choice === 'export') return await Projects.request('export', project.id);
+        if (choice === 'rename') {
+          var title = await inputBox('重命名工程', project.name, '工程名称');
+          if (!title || disposed) return;
+          await Projects.request('renameProject', project.id, title);
+        } else {
+          if (!await confirmBox('永久删除工程「' + project.name + '」及其文件？', '删除') || disposed) return;
+          await Projects.request('deleteProject', project.id);
+          await IDEState.clearProject(project.id).catch(() => toast('工程已删除，浏览器草稿清理失败'));
+        }
+        return await refresh();
+      } catch (error) { return Projects.label(error); }
+    }
     if (item && !busy) return open(all.find(function (candidate) { return candidate.id === item.dataset.projectId; }));
     if (!button) return;
     var action = button.dataset.projectAction;
@@ -66,7 +91,14 @@ VIEWS.projects = function (el) {
       if (action === 'import') picker.click();
       if (action === 'create') {
         var name = await inputBox('新建工程', '', '工程名称');
-        if (name && !disposed) open(await Projects.request('create', '', name));
+        if (!name || disposed) return;
+        var template = await sheet('选择工程模板', [
+          {label:'Python · 多文件', value:'python'}, {label:'Web · HTML、CSS、JavaScript',value:'web'},
+          {label:'JavaScript · 单文件',value:'javascript'}, {label:'Java · 单文件运行示例',value:'java'},
+          {label:'C · 单文件运行示例',value:'c'}, {label:'C++ · 单文件运行示例',value:'cpp'},
+          {label:'空白工程',value:'empty'}
+        ]);
+        if (template && !disposed) open(await Projects.create(name, template));
       }
     } catch (error) { Projects.label(error); }
   });
@@ -86,13 +118,15 @@ VIEWS.projects = function (el) {
     } catch (error) { Projects.label(error); }
     finally { working(''); }
   });
-  el.__cleanup = function () { disposed = true; };
-  Projects.request('list').then(function (projects) {
+  el.__cleanup = function () { disposed = true; params.scrollTop = scroller.scrollTop; };
+  function refresh() { return Projects.request('list').then(function (projects) {
     if (!disposed) {
       all = projects.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-CN', { numeric: true }); });
       render();
+      scroller.scrollTop = params.scrollTop || 0;
     }
-  }, function (error) { if (!disposed) list.textContent = error.message; });
+  }, function (error) { if (!disposed) list.textContent = error.message; }); }
+  refresh();
 };
 
 VIEWS.project = function (el, params) {

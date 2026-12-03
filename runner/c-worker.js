@@ -6,6 +6,16 @@ async function runOfflineC(job, emit, log, input, root) {
   const encoder = new TextEncoder();
   const source = encoder.encode(job.source);
   if (source.length > 256 * 1024) throw new Error('源码不能超过 256 KB');
+  const project = job.project;
+  const projectSources = project ? project.files.filter(file =>
+    (cpp ? /\.(c|cpp|cxx|cc)$/i : /\.c$/i).test(file.path)).map(file => file.path) : [];
+  if (project && (!projectSources.includes(project.entry) || projectSources.length > 64)) {
+    throw new Error('编译入口无效或工程超过 64 个编译单元。');
+  }
+  if (project && project.files.some(file => !projectPath(file.path) || !(file.data instanceof ArrayBuffer))) {
+    throw new Error('工程含无效的编译文件。');
+  }
+  if (project) projectSources.sort((a, b) => Number(b === project.entry) - Number(a === project.entry));
 
   async function asset(name) {
     const response = await fetch(new URL(name, root));
@@ -24,14 +34,28 @@ async function runOfflineC(job, emit, log, input, root) {
     return wasi.start(new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport }));
   }
   let executable;
+  let units = project ? projectSources.map(path => 'project/' + path) : [cpp ? 'main.cpp' : 'main.c'];
   if (cpp) {
     const { commands, Exit } = await import(new URL('../clang/bundle.js', root).href);
     emit('compiling');
     try {
+      const files = project ? {project:Object.create(null)} : {'main.cpp':job.source};
+      if (project) {
+        for (const file of project.files) {
+          const parts = file.path.split('/');
+          const leaf = parts.pop();
+          let folder = files.project;
+          for (const part of parts) {
+            if (!Object.hasOwn(folder, part)) folder[part] = Object.create(null);
+            folder = folder[part];
+          }
+          folder[leaf] = new Uint8Array(file.data);
+        }
+      }
       const result = await commands['clang++'](
         ['-std=c++17', '-fno-exceptions', '-fno-color-diagnostics', '-O0',
-          'main.cpp', '-Wl,--max-memory=67108864', '-o', 'main.wasm'],
-        { 'main.cpp': job.source }, {
+          ...(project ? ['-Iproject'] : []), ...units, '-Wl,--max-memory=67108864', '-o', 'main.wasm'],
+        files, {
           decodeASCII: false,
           fetchProgress() {},
           stdout: data => { if (data) out.fd_write(data); },
@@ -57,8 +81,22 @@ async function runOfflineC(job, emit, log, input, root) {
       }
       entries.set(leaf, new File(Uint8Array.from(atob(encoded), char => char.charCodeAt(0))));
     }
+    if (project) {
+      const parent = new Map();
+      tree.set('project', new Directory(parent));
+      for (const file of project.files) {
+        const parts = file.path.split('/');
+        const leaf = parts.pop();
+        let files = parent;
+        for (const part of parts) {
+          if (!files.has(part)) files.set(part, new Directory(new Map()));
+          files = files.get(part).contents;
+        }
+        files.set(leaf, new File(new Uint8Array(file.data)));
+      }
+    }
     emit('compiling');
-    const result = start(cc, ['cc', '-o', 'main.wasm', 'main.c'],
+    const result = start(cc, ['cc', '-o', 'main.wasm', ...(project ? ['-Iproject'] : []), ...units],
       ['PWD=/', 'INCLUDE=/usr/include', 'LIB=/usr/lib'],
       [new OpenFile(new File([])), out, err, new PreopenDirectory('/', tree), new PreopenDirectory('.', tree)]);
     if (result === 0) executable = tree.get('main.wasm')?.data;
@@ -96,7 +134,7 @@ async function runOfflineC(job, emit, log, input, root) {
   emit('stdin-mode', { mode: input ? input.mode : 'preloaded' });
   emit('ready');
   if (!input) log('stderr', '当前环境使用预填标准输入。\n');
-  const code = start(executable, ['main.wasm'], [], [new Stdin(), out, err]);
+  const code = start(executable, ['main.wasm'].concat(project ? project.args : []), [], [new Stdin(), out, err]);
   log('stdout', stdout.decode());
   log('stderr', stderr.decode());
   if (code !== 0) log('stderr', '\n程序退出码 ' + code + '\n');

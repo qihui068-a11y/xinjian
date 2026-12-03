@@ -26,7 +26,7 @@
 
     check-cast p2, Ljava/io/File;
 
-    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectFiles;->lambda$children$0(Ljava/io/File;Ljava/io/File;)I
+    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectFiles;->lambda$children$1(Ljava/io/File;Ljava/io/File;)I
 
     move-result p1
 

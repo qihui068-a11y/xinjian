@@ -8,6 +8,7 @@
 | 组件 | 用途 | 许可证 | 正文位置 |
 | --- | --- | --- | --- |
 | QuickJS、quickjs-emscripten | JS Worker 引擎（适配包 `0.32.0`，见 `runner/package-lock.json`） | MIT | `QuickJS-LICENSE.txt` |
+| CodeMirror 6、Lezer 及依赖 | 本地实验编辑器 | 各组件保留原许可 | `ide-engine/NOTICE.txt` |
 | Lottie / Bodymovin `5.12.2` | 本地动效 | MIT | `Lottie-LICENSE.txt` |
 | Pyodide `0.29.3` | Python WASM 运行时（`runner/prepare-python.py` 固定版本） | MPL-2.0 | `python-runtime/LICENSE-Pyodide.txt` |
 | LLVM / Clang `llvmorg-21.1.4` | C++ 本地编译 | Apache-2.0 WITH LLVM-exception | `python-runtime/clang/LLVM-LICENSE.txt` |

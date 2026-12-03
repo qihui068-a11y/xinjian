@@ -31,6 +31,33 @@ var Projects = (function () {
     });
   }
 
+  async function importAsset(id, path, file) {
+    if (file.size > 4 * 1024 * 1024) throw new Error('单文件导入最大为 4 MiB。');
+    return request('importAsset', id, path, await bytesForBridge(file));
+  }
+
+  const templates = {
+    python: {entry:'main.py', files:{'main.py':'from utils import greet\n\nprint(greet("信笺"))\n',
+      'utils.py':'def greet(name):\n    return f"你好，{name}"\n'}},
+    web: {entry:'index.html', files:{
+      'index.html':'<!doctype html>\n<meta charset="utf-8">\n<link rel="stylesheet" href="./style.css">\n<main id="app"></main>\n<script type="module" src="./src/main.js"></script>\n',
+      'style.css':'body { font: 18px system-ui; padding: 24px; }\n',
+      'src/main.js':'import { greeting } from "./labels.js";\ndocument.querySelector("#app").textContent = greeting;\n',
+      'src/labels.js':'export const greeting = "你好，信笺";\n'
+    }},
+    javascript: {entry:'main.js', files:{'main.js':'console.log("你好，信笺");\n'}},
+    java: {entry:'Main.java', files:{'Main.java':'public class Main {\n    public static void main(String[] args) {\n        System.out.println("你好，信笺");\n    }\n}\n'}},
+    c: {entry:'main.c', files:{'main.c':'#include <stdio.h>\n\nint main(void) {\n    puts("你好，信笺");\n    return 0;\n}\n'}},
+    cpp: {entry:'main.cpp', files:{'main.cpp':'#include <iostream>\n\nint main() {\n    std::cout << "你好，信笺\\n";\n    return 0;\n}\n'}}
+  };
+
+  function create(name, template) {
+    if (!Object.hasOwn(templates, template)) return request('create', '', name);
+    const definition = templates[template];
+    const files = Object.entries(definition.files).map(([path, text]) => ({path, text}));
+    return request('createTemplate', '', name, JSON.stringify({entry:definition.entry, files}));
+  }
+
   async function importFile(file, name, onProgress) {
     var token = await request('importBegin', '', file.size), finished = false;
     try {
@@ -62,7 +89,7 @@ var Projects = (function () {
     });
   }
 
-  return { available: available, request: request, importFile: importFile, basename: basename,
+  return { available: available, request: request, importFile: importFile, importAsset: importAsset, create: create, basename: basename,
     parent: parent, join: join, label: label, newFile: newFile, openTabs: openTabs };
 })();
 

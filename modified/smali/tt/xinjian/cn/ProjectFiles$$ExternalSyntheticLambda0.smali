@@ -36,7 +36,7 @@
 
     iget-object v1, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda0;->f$1:Ljava/lang/String;
 
-    invoke-virtual {v0, v1}, Ltt/xinjian/cn/ProjectFiles;->lambda$export$1$tt-xinjian-cn-ProjectFiles(Ljava/lang/String;)V
+    invoke-virtual {v0, v1}, Ltt/xinjian/cn/ProjectFiles;->lambda$export$2$tt-xinjian-cn-ProjectFiles(Ljava/lang/String;)V
 
     return-void
 .end method

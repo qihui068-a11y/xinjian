@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light;
+  --background: #fff; --foreground: #151515; --line: #e4e4e4; --button: #f4f4f4;
+  --keyword: #712049; --string: #17653d; --number: #205999; --comment: #625d59;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --background: #000; --foreground: #f5f5f5; --line: #333; --button: #171717;
+  --keyword: #d1b5f4; --string: #a4d7b2; --number: #add2f8; --comment: #ababab;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; color: var(--foreground); background: var(--background); }
+body { height: var(--editor-viewport, 100dvh); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; font: 14px system-ui, sans-serif; }
+header { border-bottom: 1px solid var(--line); padding: max(26px, env(safe-area-inset-top)) 10px 6px; }
+footer { border-top: 1px solid var(--line); padding: 4px 10px max(4px, env(safe-area-inset-bottom)); }
+.lab-heading, nav, .lab-controls, #tools { display: flex; gap: 6px; align-items: center; }
+.lab-heading { justify-content: space-between; }
+nav, .lab-controls { margin-top: 5px; overflow-x: auto; }
+button { background: var(--button); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; min-height: 32px; white-space: nowrap; }
+button[aria-pressed=true] { border-color: var(--foreground); }
+main { min-width: 0; min-height: 0; }
+.cm-editor, #native-control { height: 100%; width: 100%; }
+.cm-lineNumbers { -webkit-user-select: none; user-select: none; }
+#native-control { display: block; resize: none; border: 0; margin: 0; background: var(--background); color: var(--foreground); outline: none; padding: 4px; font: 15px/22px monospace; }
+#native-control[hidden], .cm-editor[hidden] { display: none; }
+output { display: block; min-height: 23px; padding-top: 4px; }

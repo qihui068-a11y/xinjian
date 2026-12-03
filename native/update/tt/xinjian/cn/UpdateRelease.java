@@ -9,7 +9,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class UpdateRelease {
-    static final String REPOSITORY = "qihui068-a11y/xinjian-run";
+    static final String REPOSITORY = "qihui068-a11y/xinjian";
+    private static final String LEGACY_REPOSITORY = "qihui068-a11y/xinjian-run";
     static final String LATEST = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
     private static final String DIGITS = "[0-9]{1,5}\\.[0-9]{1,5}(?:\\.[0-9]{1,5})?";
     private static final String LEGACY_SUFFIX = "(?:-run)?";
@@ -75,14 +76,17 @@ final class UpdateRelease {
         if (compare(next, numericVersion(installed)) <= 0) return null;
 
         String name = "xinjian-run-" + next + channel + ".apk";
-        String url = "https://github.com/" + REPOSITORY + "/releases/download/" + tag + "/" + name;
+        String path = "/releases/download/" + tag + "/" + name;
+        String url = "https://github.com/" + REPOSITORY + path;
+        String legacyUrl = "https://github.com/" + LEGACY_REPOSITORY + path;
         JSONArray assets = release.getJSONArray("assets");
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
             if (!name.equals(asset.optString("name"))) continue;
             long bytes = asset.optLong("size", 0);
             String digest = asset.optString("digest");
-            if (!url.equals(asset.optString("browser_download_url")) || !"uploaded".equals(asset.optString("state")) ||
+            String download = asset.optString("browser_download_url");
+            if ((!url.equals(download) && !legacyUrl.equals(download)) || !"uploaded".equals(asset.optString("state")) ||
                     !digest.matches("sha256:[a-f0-9]{64}") || bytes < 1 || bytes > MAX_APK_BYTES) {
                 throw new IOException("安装包信息有误");
             }

@@ -528,7 +528,7 @@
     .end annotation
 
     .line 215
-    const-string v0, "https://api.github.com/repos/qihui068-a11y/xinjian-run/releases/latest"
+    const-string v0, "https://api.github.com/repos/qihui068-a11y/xinjian/releases/latest"
 
     const-string v1, "application/vnd.github+json"
 

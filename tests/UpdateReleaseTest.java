@@ -61,5 +61,22 @@ final class UpdateReleaseTest {
             }
         }
         System.out.println("PASS 0.9.3 update channels");
+        JSONObject renamed = release("v0.9.5", "0.9.5");
+        String canonical = "https://github.com/qihui068-a11y/xinjian/releases/download/v0.9.5/xinjian-run-0.9.5.apk";
+        if (!canonical.equals(UpdateRelease.read(renamed, "0.9.4", "").url)) {
+            throw new AssertionError("Current GitHub repository must provide the update");
+        }
+        JSONObject asset = renamed.getJSONArray("assets").getJSONObject(0);
+        asset.put("browser_download_url", canonical.replace("/xinjian/", "/xinjian-run/"));
+        if (!canonical.equals(UpdateRelease.read(renamed, "0.9.4", "").url)) {
+            throw new AssertionError("Legacy update URL should resolve to the current repository");
+        }
+        asset.put("browser_download_url", canonical.replace("/xinjian/", "/xinjian-mirror/"));
+        try {
+            UpdateRelease.read(renamed, "0.9.4", "");
+            throw new AssertionError("Unrecognized repository should be rejected");
+        } catch (IOException expected) {
+            System.out.println("PASS current and legacy repository URLs, mirror rejected");
+        }
     }
 }

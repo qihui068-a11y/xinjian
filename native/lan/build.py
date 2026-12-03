@@ -24,7 +24,7 @@ def main():
         "crop": ("CropBridge", "CropActivity"),
         "reader": ("BookFiles",),
         "interactions": ("AppInteractions", "PartnerActions"),
-        "projects": ("ProjectFiles",),
+        "projects": ("ProjectFiles", "ProjectPreview"),
     }
     parser.add_argument("--component", choices=components, default="lan")
     args = parser.parse_args()

@@ -112,7 +112,7 @@ var CodeRunner = (function () {
     };
     actions.querySelector('.run-clear').onclick = function () { if (outputView) outputView.clear(); };
     rerun.onclick = function () { if (repeat) repeat(); };
-    function remoteForm(readSource, ext) {
+    function remoteForm(readSource, ext, project) {
       var python = PythonRun.supported(ext);
       setStatus(RunFormats.compilers[ext].name);
       body.innerHTML = '<div class="run-online">' +
@@ -122,19 +122,35 @@ var CodeRunner = (function () {
         (python ? '请提前填写程序所需的输入。' : '') + '</span></div></div>';
       var input = body.querySelector('textarea');
       var submitError;
-      input.value = lastInput;
+      input.value = project ? project.payload.stdin : lastInput;
       var submit = body.querySelector('.run-submit');
-      submit.textContent = ext === 'bfh' ? '发送并检查' : '发送并运行';
-      if (python) addPythonOption(input, readSource);
-      else if (ext === 'c' || /^(cpp|cxx|cc|c\+\+)$/.test(ext)) addCOption(input, readSource, ext === 'c' ? 'c' : 'cpp');
-      if (InteractiveRun.supported(ext)) addInteractiveOption(input, readSource, ext);
-      submit.onclick = function () {
+      submit.textContent = project ? '确认发送给 Wandbox' : ext === 'bfh' ? '发送并检查' : '发送并运行';
+      if (project) {
+        var scope = document.createElement('p');
+        scope.className = 'run-hint';
+        scope.textContent = '将发送到 wandbox.org 的源文件：' + project.names.map(item => item[1]).join('、');
+        body.querySelector('.run-online').insertBefore(scope, body.querySelector('.run-submit-row'));
+      } else {
+        if (python) addPythonOption(input, readSource);
+        else if (ext === 'c' || /^(cpp|cxx|cc|c\+\+)$/.test(ext)) addCOption(input, readSource, ext === 'c' ? 'c' : 'cpp');
+        if (InteractiveRun.supported(ext)) addInteractiveOption(input, readSource, ext);
+      }
+      submit.onclick = async function () {
         var current = generation;
         lastInput = input.value;
         var data;
         var source = readSource();
-        try { data = RunFormats.payload(ext, source, RunIO.stdin(lastInput)); }
+        try {
+          if (project) {
+            submit.disabled = true;
+            await project.ensureFresh();
+            if (generation !== current) return;
+            data = Object.assign({}, project.payload, {stdin:RunIO.stdin(lastInput)});
+          } else data = RunFormats.payload(ext, source, RunIO.stdin(lastInput));
+        }
         catch (e) {
+          if (generation !== current) return;
+          submit.disabled = false;
           if (submitError) body.querySelector('pre').remove();
           submitError = RunIO.output(body);
           submitError.emit({ kind: 'stderr', text: e.message });
@@ -174,6 +190,12 @@ var CodeRunner = (function () {
                 ext === 'java' ? ['prog.java'] : ext === 'cs' ? ['prog.cs'] : ext === 'c' ? ['prog.c'] :
                 /^(?:cpp|cxx|cc|c\+\+)$/.test(ext) ? ['prog.cc', 'prog.cpp', 'prog.cxx'] : [];
               var issue = !ok && EditorDiagnostics.compilerIssue(r.compiler_error || r.compiler_message, filenames);
+              if (!ok && project) {
+                for (const [remotePath, localPath] of project.names) {
+                  const located = EditorDiagnostics.compilerIssue(r.compiler_error || r.compiler_message, [remotePath]);
+                  if (located) { issue = Object.assign({path:localPath}, located); break; }
+                }
+              }
               if (!ok && python) {
                 issue = EditorDiagnostics.runtimeIssue(r.program_error, 'prog.py') ||
                   EditorDiagnostics.runtimeIssue(r.program_error, 'main.py');
@@ -440,13 +462,15 @@ var CodeRunner = (function () {
         return;
       }
       repeat = function () { start(readSource, name, ext); };
-      startWorker(function () {
-        return engineSource().then(function (blob) {
-          var url = URL.createObjectURL(blob);
-          try { return { worker: new Worker(url), url: url }; }
-          catch (e) { URL.revokeObjectURL(url); throw e; }
-        });
-      }, { source: source, name: name }, 7000, 7000);
+      startWorker(spawnQuickJS, { source: source, name: name }, 7000, 7000);
+    }
+
+    function spawnQuickJS() {
+      return engineSource().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        try { return { worker: new Worker(url), url: url }; }
+        catch (e) { URL.revokeObjectURL(url); throw e; }
+      });
     }
 
     function startWorker(spawn, job, startupMs, activeMs, sendInput) {
@@ -507,7 +531,8 @@ var CodeRunner = (function () {
           else if (event.kind === 'exit') {
             var issue = null;
             if (!event.ok) {
-              if (job.language && !started) issue = EditorDiagnostics.compilerIssue(stderr, ['main.' + job.language]);
+              if (job.project || job.modules) issue = IDEProjectRun.issue(stderr, job);
+              else if (job.language && !started) issue = EditorDiagnostics.compilerIssue(stderr, ['main.' + job.language]);
               else issue = EditorDiagnostics.runtimeIssue(stderr, job.name);
             }
             if (onIssue) onIssue(issue, job.source);
@@ -529,7 +554,15 @@ var CodeRunner = (function () {
         finish('运行出错');
       });
     }
-    return { start: start, close: close, cancel: function () {
+    function startProject(job, rerunProject) {
+      close();
+      setVisible(true);
+      repeat = function () { Promise.resolve().then(rerunProject).catch(error => setStatus(error.message, 'failed')); };
+      if (job.kind === 'remote-java') return remoteForm(() => job.source, job.ext, job);
+      if (job.kind === 'javascript') startWorker(spawnQuickJS, job, 7000, 7000);
+      else startWorker(PythonRun.spawn, job, 60000, 15000, PythonRun.sendInput);
+    }
+    return { start: start, startProject: startProject, close: close, cancel: function () {
       var remote = !!(request || interactive);
       stop();
       setStatus(remote ? '已取消等待' : '已停止', 'cancelled');
