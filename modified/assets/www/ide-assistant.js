@@ -2,7 +2,7 @@
 var IDEAssistant = (function () {
   'use strict';
   const allowed = path => IDEState.validPath(path) && !/(^|\/)(?:\.[^/]+|node_modules|vendor)(\/|$)|(?:password|secret|credential|keystore|signing|api[-_]?key)|\.(?:pem|p12|pfx|jks|key)$/i.test(path);
-  const containsSecret = text => /-----BEGIN [\w ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password)\s*[:=]\s*['"][^'"\n]{8,}/i.test(text);
+  const containsSecret = text => /-----BEGIN [\w ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password)\s*[:=]\s*['"][^'"\n]{8,}|\b(?:github_pat_[\w]{20,}|gh[pousr]_[A-Za-z0-9]{24,})/i.test(text);
 
   function attach(section, context) {
     section.innerHTML = '<label>任务 <select><option value="explain">解释代码</option><option value="error">分析运行错误</option>' +
@@ -160,8 +160,27 @@ var IDEAssistant = (function () {
         status.textContent = '已撤销 FUO 修改';
       } catch (error) { if (!dead) { status.textContent = error.message; undo.disabled = false; } }
     };
+    async function reviewDiff(path, patch) {
+      if (!allowed(path) || !patch || patch.length > 45000 || containsSecret(patch)) {
+        throw new Error('差异过大或疑似含私密信息，请缩小范围。');
+      }
+      const provider = Object.assign({}, AI.active());
+      if (!AI.configure(provider)) throw new Error('请先在 FUO 的原有设置中配置模型。');
+      if (!await confirmBox('向 ' + new URL(provider.endpoint).host + ' 发送 ' + path + ' 的差异？','发送差异') || dead) return;
+      status.textContent = 'FUO 正在分析差异…';
+      result.replaceChildren();
+      try {
+        const reply = await AI.chat([
+          {role:'system',content:'概括用户给出的 Git 差异，指出可确认的问题，并建议一条提交说明。只讨论此差异。'},
+          {role:'user',content:JSON.stringify({path, patch})}
+        ], provider);
+        if (!dead) { output(reply); status.textContent = '已收到差异分析'; }
+      } catch (error) {
+        if (!dead) status.textContent = error.message;
+      }
+    }
     scopes();
-    return {destroy() { dead = true; }};
+    return {reviewDiff, destroy() { dead = true; }};
   }
   return {attach};
 })();

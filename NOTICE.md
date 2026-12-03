@@ -9,6 +9,10 @@
 | --- | --- | --- | --- |
 | QuickJS、quickjs-emscripten | JS Worker 引擎（适配包 `0.32.0`，见 `runner/package-lock.json`） | MIT | `QuickJS-LICENSE.txt` |
 | CodeMirror 6、Lezer 及其依赖 | 专业 IDE 本地实验编辑器（固定版本见 `experiments/codemirror-mobile/package-lock.json`） | 各组件保留原许可 | `ide-engine/NOTICE.txt` |
+| Eclipse JGit `7.8.1.202611041320-r` | Android 工程 Git 引擎及兼容修改 | Eclipse Distribution License 1.0 | `git-licenses/JGit-LICENSE.txt` |
+| JavaEWAH `1.2.3` | JGit 位图实现 | Apache-2.0 | `git-licenses/JavaEWAH-LICENSE.txt` |
+| SLF4J API `2.0.18` | JGit 日志接口，无日志接收后端 | MIT | `git-licenses/SLF4J-LICENSE.txt` |
+| Apache Commons Codec `1.22.1` | JGit 编码依赖 | Apache-2.0 | `git-licenses/Apache-Commons-Codec-LICENSE.txt` 和 `git-licenses/Apache-Commons-Codec-NOTICE.txt` |
 | Lottie / Bodymovin `5.12.2` | 本地动效 | MIT | `Lottie-LICENSE.txt` |
 | Pyodide `0.29.3` | Python WASM 运行时（`runner/prepare-python.py` 固定版本） | MPL-2.0 | `python-runtime/LICENSE-Pyodide.txt` |
 | LLVM / Clang `llvmorg-21.1.4` | C++ 本地编译 | Apache-2.0 WITH LLVM-exception | `python-runtime/clang/LLVM-LICENSE.txt` |
@@ -21,6 +25,8 @@
 ## 对应源码
 
 GPL-3.0 要求的对应源码即本仓库：下载该版本对应的 tag（如 `v0.9.1`）即可获得构建 APK 所需的全部脚本与素材，`README.md` 的「构建源码」一节说明了构建步骤。随包的 Python / C / C++ 运行时由 `runner/prepare-*.py` 按固定版本抓取并校验，脚本本身在仓库内。
+
+0.9.7 Git 组件的依赖和原始 JGit 源码都由 `native/projects/git-dependencies.json` 固定并校验。Android 兼容修改由 `native/projects/build-git.py` 和 `native/projects/android/` 提供，生成 `modified/classes2.dex`。可从 Maven Central 对应坐标取得其他依赖的源代码。
 
 ## 仍在核对的事项
 

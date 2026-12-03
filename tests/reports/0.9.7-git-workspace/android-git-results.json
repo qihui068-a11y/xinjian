@@ -1,0 +1,33 @@
+{
+  "local": {
+    "init": true,
+    "index": true,
+    "unstage": true,
+    "utf8Diff": true,
+    "first": "15788839157b2c8ab549da2850a4fdd9071285fb"
+  },
+  "workspace": {
+    "safeCheckout": true,
+    "conflictStages": true,
+    "abort": true,
+    "resolution": true,
+    "safeDelete": true,
+    "sensitiveSkip": true,
+    "search": true,
+    "staleWriteBlocked": true
+  },
+  "bundle": {
+    "standardGitCommit": "e2325d63c98766c50cff754a5c35fcebc198d220",
+    "exactFile": true
+  },
+  "clone": true,
+  "remote": {
+    "publicClone": true,
+    "fetch": true,
+    "pull": true,
+    "githubSearch": true,
+    "readme": true,
+    "shallow": true
+  },
+  "screenshots": true
+}

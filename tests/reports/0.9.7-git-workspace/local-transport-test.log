@@ -1,0 +1,1 @@
+PASS local bare Git remote: push, desktop Git reads commit, fetch, fast-forward and non-fast-forward refusal

@@ -125,6 +125,12 @@ adb logcat -s XinJianPreview:D '*:S'
 
 完成后运行 `adb shell setprop log.tag.XinJianPreview INFO` 关闭详细诊断。
 
+### 0.9.7 工程 Git 测试版
+
+在「书架 → 工程管理」可以创建 Git 工程、克隆 HTTPS 仓库或导入标准 Git Bundle。进入工程后，在工具栏的更多菜单打开「源代码管理」，查看差异、暂存、提交、历史及分支。Git 操作按工程运行，工作树修改和未保存草稿分别显示。
+
+普通 ZIP 导出排除 `.git`。要从电脑导入已有仓库，可用标准 Git 创建包含引用的 Bundle，再选择「导入已有 Git 工程」。授权、测试和构建细节见 [GitHub 授权配置](GITHUB-AUTH.md) 与 [Git 开发进度](GIT-DEVELOPMENT-PROGRESS.md)。
+
 ## 官方 QQ 群与应用联动
 
 小家 → 官方QQ群可查看原始二维码、复制群号 `1104441634`、将二维码存到相册或打开 QQ 搜索群号。

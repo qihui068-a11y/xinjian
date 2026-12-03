@@ -19,32 +19,44 @@ VIEWS.projects = function (el, params) {
     '<div class="scroll workspace-content projects-content">' +
     '<label class="workspace-search">' + svg('search') +
     '<input type="search" aria-label="搜索工程" placeholder="搜索工程"></label>' +
+    '<label class="git-project-filter">筛选 <select aria-label="筛选工程"><option value="">全部</option>' +
+    '<option value="git">Git 仓库</option><option value="local">普通工程</option><option value="favorite">收藏</option></select></label>' +
     '<div class="workspace-shortcuts">' +
     projectShortcut('create', 'folder-plus', '新建工程', '创建代码目录') +
-    projectShortcut('import', 'download', '导入 ZIP 工程', '保留原始目录') + '</div>' +
+    projectShortcut('import', 'download', '导入 ZIP 工程', '保留原始目录') +
+    projectShortcut('bundle', 'download', '导入已有 Git 工程', '标准 Git Bundle') +
+    projectShortcut('clone', 'git-branch', '克隆远程仓库', 'HTTPS Git 仓库') +
+    projectShortcut('github', 'search', 'GitHub', '搜索公开仓库或登录') + '</div>' +
     '<input type="file" hidden accept=".zip,application/zip,application/x-zip-compressed">' +
     '<p class="project-message" role="status" hidden></p>' +
     '<section class="project-section" data-project-recent hidden><h2>最近打开的工程</h2><div class="project-list"></div></section>' +
     '<section class="project-section"><h2>全部工程</h2><div class="project-list" data-project-list></div></section></div>';
   var input = el.querySelector('[type=search]'), picker = el.querySelector('[type=file]');
+  var filter = el.querySelector('select');
   var message = el.querySelector('[role=status]'), recent = el.querySelector('[data-project-recent]');
   var list = el.querySelector('[data-project-list]');
   var scroller = el.querySelector('.projects-content');
   var all = [], disposed = false, busy = false;
+  var importGit = false;
 
   function rows(items) {
     return items.map(function (item) {
       return '<div class="pro-project-card"><button type="button" class="project-card" data-project-id="' + esc(item.id) + '">' + svg('folder-code') +
-        '<span><strong>' + esc(item.name) + '</strong><small>' + esc(item.entry || '入口未设置') +
+        '<span><strong>' + esc(item.name) + (item.favorite ? ' ★' : '') + '</strong><small>' +
+        esc([item.entry || '入口未设置', item.git ? item.branch || 'Git' : '', item.remoteConfigured ? '已关联远程' : '',
+          item.modifiedAt ? new Date(item.modifiedAt).toLocaleDateString() : ''].filter(Boolean).join(' · ')) +
         '</small></span>' + svg('chevron') + '</button><button type="button" class="icon-btn" data-project-menu="' +
         esc(item.id) + '" aria-label="' + esc(item.name) + '的工程操作">' + svg('more') + '</button></div>';
     }).join('');
   }
   function render() {
     var query = input.value.trim().toLowerCase();
-    var filtered = all.filter(function (item) { return item.name.toLowerCase().includes(query); });
+    var filtered = all.filter(function (item) {
+      return item.name.toLowerCase().includes(query) && (!filter.value || (filter.value === 'favorite' ? item.favorite :
+        filter.value === 'git' ? item.git : !item.git));
+    });
     var recentItems = all.filter(function (item) { return item.opened; }).sort(function (a, b) { return b.opened - a.opened; }).slice(0, 4);
-    recent.hidden = !!query || !recentItems.length;
+    recent.hidden = !!query || !!filter.value || !recentItems.length;
     recent.querySelector('.project-list').innerHTML = recent.hidden ? '' : rows(recentItems);
     list.innerHTML = rows(filtered) || '<p class="project-message">' + (query ? '没有匹配的工程' : '还没有工程') + '</p>';
   }
@@ -57,6 +69,7 @@ VIEWS.projects = function (el, params) {
     if (!disposed && item) Nav.go('ide', { id: item.id, name: item.name });
   }
   input.addEventListener('input', render);
+  filter.addEventListener('change', render);
   el.addEventListener('click', async function (event) {
     var item = event.target.closest('[data-project-id]'), button = event.target.closest('[data-project-action]');
     var menu = event.target.closest('[data-project-menu]');
@@ -64,11 +77,16 @@ VIEWS.projects = function (el, params) {
       var project = all.find(candidate => candidate.id === menu.dataset.projectMenu);
       try {
         var choice = await popover([
+          {ico:'profile', label:project.favorite ? '取消收藏' : '收藏工程',value:'favorite'},
           {ico:'pencil', label:'重命名工程',value:'rename'}, {ico:'share', label:'导出 ZIP',value:'export'},
           {ico:'trash', label:'删除工程',value:'delete'}
         ], menu);
         if (!choice || disposed || !project) return;
         if (choice === 'export') return await Projects.request('export', project.id);
+        if (choice === 'favorite') {
+          await Projects.request('favorite', project.id, '', String(!project.favorite));
+          return await refresh();
+        }
         if (choice === 'rename') {
           var title = await inputBox('重命名工程', project.name, '工程名称');
           if (!title || disposed) return;
@@ -88,8 +106,24 @@ VIEWS.projects = function (el, params) {
     if (busy) return;
     if (!Projects.available()) return Projects.label(new Error('请在 Android 应用中使用工程管理。'));
     try {
-      if (action === 'import') picker.click();
+      if (action === 'import' || action === 'bundle') {
+        importGit = action === 'bundle';
+        if (importGit && !await GitService.available()) return toast('工程 Git 需要受支持的 Android 版本。');
+        picker.accept = importGit ? '.bundle,application/octet-stream' : '.zip,application/zip,application/x-zip-compressed';
+        picker.click();
+      }
+      if (action === 'clone' || action === 'github') {
+        if (!await GitService.available()) return toast('工程 Git 需要受支持的 Android 版本。');
+        if (action === 'github') return GitWorkspaceUI.github(open);
+        working('准备克隆远程仓库…');
+        try { open(await GitWorkspaceUI.clone()); } finally { working(''); }
+      }
       if (action === 'create') {
+        var mode = await sheet('新建工程', [
+          {label:'普通工程',value:'local'}, {label:'Git 工程',value:'git'}
+        ]);
+        if (!mode || disposed) return;
+        if (mode === 'git' && !await GitService.available()) return toast('工程 Git 需要受支持的 Android 版本。');
         var name = await inputBox('新建工程', '', '工程名称');
         if (!name || disposed) return;
         var template = await sheet('选择工程模板', [
@@ -98,7 +132,16 @@ VIEWS.projects = function (el, params) {
           {label:'C · 单文件运行示例',value:'c'}, {label:'C++ · 单文件运行示例',value:'cpp'},
           {label:'空白工程',value:'empty'}
         ]);
-        if (template && !disposed) open(await Projects.create(name, template));
+        if (template && !disposed) {
+          var gitOptions = mode === 'git' ? await GitWorkspaceUI.fields('初始化 Git 仓库', GitWorkspaceUI.initFields(name)) : null;
+          if (mode === 'git' && !gitOptions || disposed) return;
+          var created = await Projects.create(name, template);
+          if (gitOptions) {
+            try { await GitService.run('init', created.id, {...gitOptions,title:name}); }
+            catch (error) { Projects.label(error); return refresh(); }
+          }
+          open(created);
+        }
       }
     } catch (error) { Projects.label(error); }
   });
@@ -106,14 +149,16 @@ VIEWS.projects = function (el, params) {
     var selected = picker.files[0];
     picker.value = '';
     if (!selected || busy) return;
-    if (!/\.zip$/i.test(selected.name)) return toast('请选择 .zip 工程文件');
-    var name = await inputBox('导入 ZIP 工程', selected.name.slice(0, -4), '工程名称');
+    var isBundle = importGit;
+    var suffix = isBundle ? /\.bundle$/i : /\.zip$/i;
+    if (!suffix.test(selected.name)) return toast(isBundle ? '请选择 .bundle 文件' : '请选择 .zip 工程文件');
+    var name = await inputBox(isBundle ? '导入 Git Bundle' : '导入 ZIP 工程', selected.name.replace(suffix, ''), '工程名称');
     if (!name || disposed) return;
-    working('正在读取 ZIP…');
+    working('正在读取工程文件…');
     try {
       var item = await Projects.importFile(selected, name, function (progress) {
-        working(progress === 100 ? '正在解包…' : '正在读取 ZIP · ' + progress + '%');
-      });
+        working(progress === 100 ? '正在导入…' : '正在读取 · ' + progress + '%');
+      }, isBundle ? token => GitWorkspaceUI.task('导入 Git Bundle', 'bundle', '', {name, token}) : null);
       open(item);
     } catch (error) { Projects.label(error); }
     finally { working(''); }

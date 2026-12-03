@@ -74,3 +74,7 @@
 - 正式 APK 为 `tt.xinjian.cn.codeedit.run`，版本 `0.9.6 / 45`，签名证书与 0.9.5 一致。
 - MuMu Android 12 从 0.9.5 覆盖安装后保留安装标识及首次安装时间，主页链接冷启动成功，体验测试包继续并存。Web 回归 82/82，本地 Java UTF-8 回归通过。
 - Wandbox 复测遇到远端运行资源不足和请求超时，实体手机专项仍待复验。轻量编辑器维持默认，CodeMirror 6 为实验选项。
+
+## 0.9.7 工程 Git
+
+0.9.7 延续 0.9.6 的双内核。工程 Git 采用 JGit，已完成并存测试包、MuMu 工作区专项和全量 Web 回归。构建、选型、许可与待验收功能见 [Git 开发进度](GIT-DEVELOPMENT-PROGRESS.md)。GitHub 授权配置见 [GitHub 授权](GITHUB-AUTH.md)。

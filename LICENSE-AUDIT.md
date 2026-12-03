@@ -27,3 +27,18 @@
 - 0.9.1 已随仓库提供 GNU GPL-3.0 原文（`LICENSE`）与项目、第三方声明（`NOTICE.md`）。上列各项查清后在本文件与 `NOTICE.md` 同步更新结论。
 
 [GNU GPL v3 正文](https://www.gnu.org/licenses/gpl-3.0.html) · [GNU 许可证说明](https://www.gnu.org/licenses/license-list.html)
+
+## 0.9.7 工程 Git
+
+| 组件 | 固定构件 | 兼容性和分发 |
+| --- | --- | --- |
+| [Eclipse JGit](https://projects.eclipse.org/projects/technology.jgit/releases/7.8.1) | `org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r` | EDL 1.0，保留上游许可和源码版权。校验并提取相同版本源码，构建 Android 兼容修改。 |
+| [JavaEWAH](https://github.com/lemire/javaewah/tree/JavaEWAH-1.2.3) | `com.googlecode.javaewah:JavaEWAH:1.2.3` | Apache-2.0，随 APK 提供上游许可及版权名录。 |
+| [SLF4J](https://github.com/qos-ch/slf4j/tree/v_2.0.18) | `org.slf4j:slf4j-api:2.0.18` | MIT，随 APK 提供上游许可。 |
+| [Apache Commons Codec](https://commons.apache.org/proper/commons-codec/) | `commons-codec:commons-codec:1.22.1` | Apache-2.0，随 APK 提供上游许可与 NOTICE。 |
+
+EDL 1.0 的三条款 BSD 条件和 MIT 许可可与 GPL-3.0 一同分发。Apache-2.0 组件在 GPLv3 分发中继续保留 Apache-2.0 许可及 NOTICE。当前 DEX 使用纯 Java 核心构件，无 SSH 依赖及 ABI 原生二进制。[GPL 兼容许可证列表](https://www.gnu.org/licenses/license-list.html)
+
+Android 兼容改动集中在流 API、进程 ID 和字符串 API。另调整了浅克隆前后检查的调用条件，并利用 JGit 的 PackParser 限制对象尺寸。依赖二进制和作为修改输入的 JGit 源码使用 SHA-256 锁定。更新依赖时须复查上游安全公告、许可证、APK 体积，并复测实际设备。
+
+2026-12-03 查询 OSV Maven 数据库，上表四个固定版本均未返回已登记的匹配公告。JGit 上游既往安全修复另见 Eclipse 发布说明。[OSV](https://osv.dev/) · [JGit 7.7.1 安全修复](https://projects.eclipse.org/projects/technology.jgit/releases/7.7.1)

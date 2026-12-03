@@ -58,7 +58,7 @@ var Projects = (function () {
     return request('createTemplate', '', name, JSON.stringify({entry:definition.entry, files}));
   }
 
-  async function importFile(file, name, onProgress) {
+  async function importFile(file, name, onProgress, onReady) {
     var token = await request('importBegin', '', file.size), finished = false;
     try {
       for (var offset = 0; offset < file.size; offset += 256 * 1024) {
@@ -67,7 +67,7 @@ var Projects = (function () {
         if (onProgress) onProgress(Math.round(end / file.size * 100));
       }
       await new Promise(function (resolve) { setTimeout(resolve, 0); });
-      var project = await request('importFinish', token, name);
+      var project = onReady ? await onReady(token) : await request('importFinish', token, name);
       finished = true;
       return project;
     } finally {

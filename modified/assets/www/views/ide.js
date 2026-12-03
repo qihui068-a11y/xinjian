@@ -9,11 +9,14 @@ VIEWS.ide = function (el, params) {
   const viewPositions = new Map(Object.entries(saved.positions || {}));
   const tabs = [];
   const tabRows = new Map(), fileRows = new Map();
+  const diskVersions = new WeakMap(), selectedFiles = new Set();
   const collapsed = new Set(Array.isArray(saved.collapsed) ? saved.collapsed : []);
   const jobs = new Map();
   const updates = new AbortController();
   let active, adapter, info, dead = false, ticket = 0, busy = false, runIssue, pendingRun = 0;
   let applying = false;
+  let gitReady = false, gitState, gitMarkers = new Map(), gitFolders = new Set(), gitRefreshTimer, gitRunning = false;
+  let treeLimit = 160, selecting = false;
   let runTab = 'terminal', saveIssue = '';
   const config = Object.assign({mode: settings.runMode, args: [], stdin: '', cwd: '', interactive: true}, saved.run);
   const icon = (act, name, label) => '<button class="icon-btn" type="button" data-ide="' + act +
@@ -31,6 +34,7 @@ VIEWS.ide = function (el, params) {
     icon('file','file-plus','新建文件') + icon('folder','folder-plus','新建文件夹') +
     icon('tree','close','关闭目录') + '</header>' +
     '<label class="pro-search">' + svg('search') + '<input aria-label="搜索工程文件" type="search" placeholder="搜索文件"></label>' +
+    '<div class="pro-batch" hidden><button data-ide="batch-open">打开所选</button><button data-ide="batch-copy">复制相对路径</button></div>' +
     '<div class="pro-files"></div></aside>' +
     '<div class="pro-edit-column"><div class="pro-editor"></div><p class="pro-empty" role="status">正在打开工程…</p></div></div>' +
     '<section class="pro-bottom"><div class="pro-resize" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="调整运行面板高度"></div>' +
@@ -73,6 +77,91 @@ VIEWS.ide = function (el, params) {
   el.style.setProperty('--pro-terminal-size', settings.terminalSize + 'px');
   let layoutTimer = 0;
 
+  function updateGit(state) {
+    if (dead) return;
+    gitState = state;
+    gitMarkers = GitWorkspaceUI.markers(state);
+    gitFolders = new Set();
+    for (const [path, mark] of gitMarkers) {
+      if (mark === '·') continue;
+      for (let parent = Projects.parent(path); parent; parent = Projects.parent(parent)) gitFolders.add(parent);
+    }
+    if (info) {
+      get('.pro-title small').textContent = [state?.initialized ? state.branch : '',
+        info.entry ? '入口 ' + info.entry : '未设置入口'].filter(Boolean).join(' · ');
+      renderTree();
+      renderTabs();
+    }
+  }
+  function refreshGitSoon(delay = 350) {
+    if (!gitReady || gitRunning || dead) return;
+    clearTimeout(gitRefreshTimer);
+    gitRefreshTimer = setTimeout(() => {
+      if (!dead && !gitRunning) GitService.run('status', id).then(updateGit, () => {});
+    }, delay);
+  }
+  function gitMark(path, folder) {
+    const mark = gitMarkers.get(path) || (folder && gitFolders.has(path) ? '•' : '');
+    return mark ? '<span class="git-mark" aria-label="Git ' + esc(mark) + '">' + esc(mark) + '</span>' : '';
+  }
+  async function openGit() {
+    if (!gitReady) return toast('工程 Git 需要受支持的 Android 版本。');
+    if (gitRunning || applying) return;
+    clearTimeout(gitRefreshTimer);
+    await GitWorkspaceUI.workspace(id, {
+      title:info.name,
+      status:updateGit,
+      drafts:() => [...model.files.values()].some(model.isDirty),
+      openFile,
+      active:() => active?.path,
+      review(path, patch) { showPanel('fuo'); return fuo.reviewDiff(path, patch); },
+      async before(operation, options, rewrites) {
+        if (dead || applying || adapter?.isComposing()) throw new Error('请先完成当前编辑操作。');
+        capture(true);
+        const dirty = [...model.files.values()].filter(model.isDirty);
+        const needsSave = rewrites || ['add','addAll','commit','resolve','unstage'].includes(operation);
+        if (dirty.length && needsSave && !await confirmBox('先保存 ' + dirty.length + ' 份草稿，再执行 Git 操作？','保存草稿')) {
+          throw new Error('草稿已保留，已取消操作。');
+        }
+        gitRunning = applying = true;
+        adapter?.setReadOnly(true);
+        clearTimeout(gitRefreshTimer);
+        if (needsSave) {
+          for (const file of model.files.values()) clearJobs(file);
+          await model.saveAll();
+        }
+      },
+      async reload() {
+        const current = active?.path;
+        await reload();
+        const paths = new Set(info.nodes.filter(item => !item.directory).map(item => item.path));
+        for (const file of model.files.values()) {
+          if (model.isDirty(file)) throw new Error('旧草稿已保留，请重新打开工程以检查。');
+          clearJobs(file);
+        }
+        ++ticket;
+        adapter?.destroy();
+        adapter = active = null;
+        model.files.clear();
+        host.replaceChildren();
+        for (let i = tabs.length - 1; i >= 0; i--) if (!paths.has(tabs[i])) tabs.splice(i, 1);
+        empty.hidden = false;
+        empty.textContent = '从资源管理器打开或新建文件';
+        applying = false;
+        const file = paths.has(current) ? current : tabs[0] || (paths.has(info.entry) ? info.entry : null);
+        if (file) await openFile(file);
+        renderTabs();
+        renderTree();
+        layout();
+      },
+      after() {
+        if (!gitRunning) return;
+        gitRunning = applying = false;
+        adapter?.setReadOnly(false);
+      }
+    });
+  }
+
   function layout() {
     return IDEState.saveLayout(id, {tabs: tabs.slice(), active: active && active.path,
       positions: Object.fromEntries(viewPositions), collapsed: [...collapsed], run: config, panelHeight: currentHeight});
@@ -105,6 +194,10 @@ VIEWS.ide = function (el, params) {
     }
     const special = active && (active.conflict ? '草稿冲突' : model.isDirty(active) ? saveIssue || '未保存' : '已保存');
     get('[data-save]').textContent = special || '';
+    if (file && !dirty && diskVersions.get(file) !== file.disk) {
+      diskVersions.set(file, file.disk);
+      refreshGitSoon();
+    }
     if (active) {
       const cursor = adapter ? adapter.getCursor() : 0;
       const chunks = active.text.slice(0, cursor).split('\n');
@@ -149,7 +242,7 @@ VIEWS.ide = function (el, params) {
       return '<div class="pro-tab' + (file === active ? ' active' : '') + '">' +
         '<button type="button" role="tab" aria-selected="' + (file === active) + '" class="' +
         (file && model.isDirty(file) ? 'is-dirty' : '') + '" data-tab-open="' + esc(path) + '" title="' + esc(path) + '">' +
-        fileIcon(name) + '<span>' + esc(name) + '</span></button>' +
+        fileIcon(name) + '<span>' + esc(name) + '</span>' + gitMark(path, false) + '</button>' +
         '<button type="button" data-tab-close="' + esc(path) + '" aria-label="关闭 ' + esc(name) + '">×</button></div>';
     }).join('');
     tabRows.clear();
@@ -176,6 +269,7 @@ VIEWS.ide = function (el, params) {
     const query = get('.pro-search input').value.trim().toLowerCase();
     const oldScroll = files.scrollTop;
     const children = new Map();
+    const nodes = [];
     for (const node of info.nodes) {
       const folder = Projects.parent(node.path);
       if (!children.has(folder)) children.set(folder, []);
@@ -188,18 +282,30 @@ VIEWS.ide = function (el, params) {
       return '<div class="pro-file-row" style="--pro-depth:' + Math.min(depth, 7) + '">' +
         '<button type="button" data-open="' + path + '" class="' + (selected ? 'active ' : '') +
         (file && model.isDirty(file) ? 'is-dirty' : '') + '"' + (node.directory ? ' aria-expanded="' + !collapsed.has(node.path) + '"' : '') +
+        (selecting && !node.directory ? ' aria-pressed="' + selectedFiles.has(node.path) + '"' : '') +
         ' title="' + path + '">' + (node.directory ? svg('folder') : fileIcon(node.path)) + '<span>' + name + '</span>' +
-        (node.path === info.entry ? '<small>入口</small>' : '') + '</button>' +
+        (node.path === info.entry ? '<small>入口</small>' : '') + gitMark(node.path, node.directory) + '</button>' +
         '<button type="button" data-node-menu="' + path + '" aria-label="' + name + '的操作">' + svg('more') + '</button></div>';
     }
     function branch(folder, depth) {
-      return (children.get(folder) || []).slice().sort((a,b) => Number(b.directory) - Number(a.directory) ||
-        a.path.localeCompare(b.path, 'zh-CN', {numeric: true})).map(function (node) {
-        return row(node, depth) + (node.directory && !collapsed.has(node.path) ? branch(node.path, depth + 1) : '');
-      }).join('');
+      const entries = (children.get(folder) || []).slice().sort((a,b) => Number(b.directory) - Number(a.directory) ||
+        a.path.localeCompare(b.path, 'zh-CN', {numeric:true}));
+      for (const node of entries) {
+        if (nodes.length > treeLimit) break;
+        nodes.push([node,depth]);
+        if (node.directory && !collapsed.has(node.path)) branch(node.path, depth + 1);
+      }
     }
-    files.innerHTML = (query ? info.nodes.filter(node => node.path.toLowerCase().includes(query)).map(node => row(node, 0)).join('') :
-      branch('', 0)) || '<p class="pro-message">' + (query ? '没有匹配的文件' : '工程目录为空') + '</p>';
+    if (query) {
+      for (const node of info.nodes) {
+        if (nodes.length > treeLimit) break;
+        if (node.path.toLowerCase().includes(query)) nodes.push([node,0]);
+      }
+    } else branch('', 0);
+    files.innerHTML = nodes.slice(0,treeLimit).map(([node,depth]) => row(node,depth)).join('') ||
+      '<p class="pro-message">' + (query ? '没有匹配的文件' : '工程目录为空') + '</p>';
+    if (nodes.length > treeLimit) files.insertAdjacentHTML('beforeend',
+      '<button type="button" class="git-button pro-tree-more" data-ide="tree-more">显示更多</button>');
     fileRows.clear();
     for (const row of files.querySelectorAll('[data-open]')) fileRows.set(row.dataset.open, row);
     files.scrollTop = oldScroll;
@@ -210,8 +316,10 @@ VIEWS.ide = function (el, params) {
     if (dead) return;
     info = result;
     get('.pro-title strong').textContent = info.name;
-    get('.pro-title small').textContent = info.entry ? '入口 ' + info.entry : '未设置入口';
+    get('.pro-title small').textContent = [gitState?.initialized ? gitState.branch : '',
+      info.entry ? '入口 ' + info.entry : '未设置入口'].filter(Boolean).join(' · ');
     renderTree();
+    refreshGitSoon();
   }
   function setExplorer(visible) {
     explorer.hidden = !visible;
@@ -352,9 +460,22 @@ VIEWS.ide = function (el, params) {
       [{label:'新建文件', value:'file'}, {label:'新建文件夹', value:'folder'}, {label:'导入到文件夹', value:'import'}] :
       [{label:'设为入口', value:'entry'}]).concat([
       {label:'重命名', value:'rename'}, {label:'移动', value:'move'},
-      {label:'复制', value:'copy'}, {label:'删除', value:'delete'}
-    ]), button);
+      {label:'复制', value:'copy'}, {label:'复制相对路径',value:'copyPath'},
+      {label:'复制名称',value:'copyName'}, {label:'删除', value:'delete'}
+    ]).concat(selecting ? [{label:'退出多选',value:'multi'}] :
+      node.directory ? [] : [{label:'多选文件',value:'multi'}]), button);
     if (!choice || dead) return;
+    if (choice === 'copyPath' || choice === 'copyName') {
+      await GitWorkspaceUI.copy(choice === 'copyPath' ? path : Projects.basename(path));
+      return toast('已复制');
+    }
+    if (choice === 'multi') {
+      selecting = !selecting;
+      selectedFiles.clear();
+      if (selecting && !node.directory) selectedFiles.add(path);
+      get('.pro-batch').hidden = !selecting;
+      return renderTree();
+    }
     if (['file','folder','import'].includes(choice)) return createItem(choice, path);
     if (choice === 'entry') { await Projects.request('entry', id, path); return reload(); }
     if (adapter && adapter.isComposing()) return toast('请先完成输入');
@@ -706,10 +827,18 @@ VIEWS.ide = function (el, params) {
       {label:'编辑操作',value:'edit'},{label:'运行配置',value:'config'},{label:'工程编辑器设置',value:'settings'},
       {label:'导入文件',value:'import'},{label:'导出工程 ZIP',value:'export'}
     ];
+    actions.unshift({ico:'git-branch',label:'源代码管理',value:'git'},
+      {ico:'search',label:'工程全局搜索',value:'global-search'},
+      {ico:'file-code',label:'快速打开文件',value:'quick-open'});
     const action = await popover(actions, button);
     if (dead) return;
     if (action === 'save') return saveActive();
     if (action === 'find') return searchSource();
+    if (action === 'git') return openGit();
+    if (action === 'global-search') return GitWorkspaceUI.search(id, async result => {
+      if (await openFile(result.path)) gotoLine(result.line, result.column);
+    });
+    if (action === 'quick-open') return GitWorkspaceUI.quickOpen(info.nodes, tabs, openFile);
     if (action === 'settings') return editorSettings();
     if (action === 'config') return runConfig();
     if (action === 'import') return createItem('import', '');
@@ -810,6 +939,11 @@ VIEWS.ide = function (el, params) {
       if (button.dataset.symbol || button.dataset.edit) return symbol(button);
       if (button.dataset.open && info) {
         const node = info.nodes.find(item => item.path === button.dataset.open);
+        if (selecting && node && !node.directory) {
+          if (selectedFiles.has(node.path)) selectedFiles.delete(node.path);
+          else selectedFiles.add(node.path);
+          return renderTree();
+        }
         if (node && node.directory) {
           const wasClosed = collapsed.has(node.path);
           const descendants = () => [...fileRows.entries()].filter(([path]) =>
@@ -835,6 +969,18 @@ VIEWS.ide = function (el, params) {
       switch (button.dataset.ide) {
         case 'back': return leave();
         case 'tree': return setExplorer(explorer.hidden);
+        case 'tree-more': treeLimit += 160; return renderTree();
+        case 'batch-open':
+          if (selectedFiles.size > 12) return toast('一次最多打开 12 个文件');
+          for (const path of selectedFiles) await openFile(path);
+          selectedFiles.clear();
+          selecting = false;
+          get('.pro-batch').hidden = true;
+          return renderTree();
+        case 'batch-copy':
+          if (!selectedFiles.size) return toast('请选择文件');
+          await GitWorkspaceUI.copy([...selectedFiles].join('\n'));
+          return toast('已复制文件相对路径');
         case 'stop': ++pendingRun; return runner.cancel();
         case 'run': return runIDE();
         case 'more': return info && more(button);
@@ -922,7 +1068,7 @@ VIEWS.ide = function (el, params) {
   host.addEventListener('keyup', function () { refresh(active); saveLayoutSoon(); });
   host.addEventListener('pointerup', function () { setTimeout(() => refresh(active), 30); });
   host.addEventListener('scroll', saveLayoutSoon, true);
-  get('.pro-search input').addEventListener('input', renderTree);
+  get('.pro-search input').addEventListener('input', () => { treeLimit = 160; renderTree(); });
   get('.pro-import').addEventListener('change', async function (event) {
     const file = event.target.files[0];
     event.target.value = '';
@@ -994,6 +1140,7 @@ VIEWS.ide = function (el, params) {
     ++ticket;
     for (const file of jobs.keys()) clearJobs(file);
     clearTimeout(layoutTimer);
+    clearTimeout(gitRefreshTimer);
     updates.abort();
     keyboardWatcher.disconnect();
     runner.close();
@@ -1010,5 +1157,7 @@ VIEWS.ide = function (el, params) {
     if (start) await openFile(start);
     else { empty.textContent = '从资源管理器打开或新建文件'; setExplorer(true); }
     renderTabs(); renderIssue(); updatePanel();
+    gitReady = await GitService.available();
+    if (gitReady) refreshGitSoon(0);
   }).catch(function (error) { if (!dead) empty.textContent = error.message; });
 };

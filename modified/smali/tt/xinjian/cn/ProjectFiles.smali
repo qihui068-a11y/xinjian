@@ -32,6 +32,8 @@
 
 .field private exportZip:Ljava/io/File;
 
+.field private final git:Ltt/xinjian/cn/GitWorkspace;
+
 .field private importLength:I
 
 .field private importZip:Ljava/io/File;
@@ -43,31 +45,38 @@
 
 # direct methods
 .method public constructor <init>(Landroid/app/Activity;Landroid/webkit/WebView;)V
-    .locals 1
-
-    .line 45
-    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    .locals 2
 
     .line 46
-    iput-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     .line 47
-    iput-object p2, p0, Ltt/xinjian/cn/ProjectFiles;->web:Landroid/webkit/WebView;
+    iput-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     .line 48
+    iput-object p2, p0, Ltt/xinjian/cn/ProjectFiles;->web:Landroid/webkit/WebView;
+
+    .line 49
     new-instance p2, Ljava/io/File;
 
     invoke-virtual {p1}, Landroid/app/Activity;->getFilesDir()Ljava/io/File;
 
-    move-result-object p1
+    move-result-object v0
 
-    const-string v0, "projects-v1"
+    const-string v1, "projects-v1"
 
-    invoke-direct {p2, p1, v0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-direct {p2, v0, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
     iput-object p2, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
 
-    .line 49
+    .line 50
+    new-instance p2, Ltt/xinjian/cn/GitWorkspace;
+
+    invoke-direct {p2, p0, p1}, Ltt/xinjian/cn/GitWorkspace;-><init>(Ltt/xinjian/cn/ProjectFiles;Landroid/app/Activity;)V
+
+    iput-object p2, p0, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
+
+    .line 51
     return-void
 .end method
 
@@ -79,7 +88,7 @@
         }
     .end annotation
 
-    .line 407
+    .line 481
     invoke-direct {p0, p1}, Ltt/xinjian/cn/ProjectFiles;->tokenMatches(Ljava/lang/String;)Z
 
     move-result p1
@@ -94,19 +103,19 @@
 
     if-gt p1, v0, :cond_1
 
-    .line 408
+    .line 482
     const/4 p1, 0x0
 
     invoke-static {p3, p1}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B
 
     move-result-object p1
 
-    .line 409
+    .line 483
     invoke-static {p2}, Ljava/lang/Long;->parseLong(Ljava/lang/String;)J
 
     move-result-wide p2
 
-    .line 410
+    .line 484
     array-length v0, p1
 
     const/high16 v1, 0x40000
@@ -137,7 +146,7 @@
 
     if-gtz v2, :cond_0
 
-    .line 411
+    .line 485
     new-instance p2, Ljava/io/FileOutputStream;
 
     iget-object p3, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
@@ -153,10 +162,10 @@
 
     invoke-virtual {p2}, Ljava/io/FileOutputStream;->close()V
 
-    .line 412
+    .line 486
     return v0
 
-    .line 411
+    .line 485
     :catchall_0
     move-exception p1
 
@@ -175,7 +184,7 @@
     :goto_0
     throw p1
 
-    .line 410
+    .line 484
     :cond_0
     new-instance p1, Ljava/io/IOException;
 
@@ -183,7 +192,7 @@
 
     throw p1
 
-    .line 407
+    .line 481
     :cond_1
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -202,12 +211,12 @@
         }
     .end annotation
 
-    .line 398
+    .line 472
     invoke-static {p1}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
 
     move-result p1
 
-    .line 399
+    .line 473
     const/4 v0, 0x4
 
     if-lt p1, v0, :cond_1
@@ -216,7 +225,7 @@
 
     if-gt p1, v0, :cond_1
 
-    .line 400
+    .line 474
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
     if-eqz v0, :cond_0
@@ -225,7 +234,7 @@
 
     invoke-virtual {v0}, Ljava/io/File;->delete()Z
 
-    .line 401
+    .line 475
     :cond_0
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
@@ -243,10 +252,10 @@
 
     iput-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
-    .line 402
+    .line 476
     iput p1, p0, Ltt/xinjian/cn/ProjectFiles;->importLength:I
 
-    .line 403
+    .line 477
     iget-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
     invoke-virtual {p1}, Ljava/io/File;->getName()Ljava/lang/String;
@@ -255,7 +264,7 @@
 
     return-object p1
 
-    .line 399
+    .line 473
     :cond_1
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -269,7 +278,7 @@
 .method private cancel(Ljava/lang/String;)V
     .locals 0
 
-    .line 422
+    .line 503
     invoke-direct {p0, p1}, Ltt/xinjian/cn/ProjectFiles;->tokenMatches(Ljava/lang/String;)Z
 
     move-result p1
@@ -284,7 +293,7 @@
 
     iput-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
-    .line 423
+    .line 504
     :cond_0
     return-void
 .end method
@@ -297,25 +306,25 @@
         }
     .end annotation
 
-    .line 280
+    .line 351
     invoke-virtual {p0}, Ljava/io/File;->listFiles()[Ljava/io/File;
 
     move-result-object p0
 
-    .line 281
+    .line 352
     if-eqz p0, :cond_0
 
-    .line 282
+    .line 353
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda1;
 
     invoke-direct {v0}, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda1;-><init>()V
 
     invoke-static {p0, v0}, Ljava/util/Arrays;->sort([Ljava/lang/Object;Ljava/util/Comparator;)V
 
-    .line 283
+    .line 354
     return-object p0
 
-    .line 281
+    .line 352
     :cond_0
     new-instance p0, Ljava/io/IOException;
 
@@ -332,7 +341,7 @@
         }
     .end annotation
 
-    .line 333
+    .line 404
     invoke-static {p0}, Ltt/xinjian/cn/ProjectFiles;->children(Ljava/io/File;)[Ljava/io/File;
 
     move-result-object p0
@@ -342,11 +351,31 @@
     const/4 v1, 0x0
 
     :goto_0
-    if-ge v1, v0, :cond_3
+    if-ge v1, v0, :cond_4
 
     aget-object v2, p0, v1
 
-    .line 334
+    .line 405
+    invoke-virtual {v2}, Ljava/io/File;->getName()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-static {v3}, Ltt/xinjian/cn/ProjectFiles;->gitMetadata(Ljava/lang/String;)Z
+
+    move-result v3
+
+    if-nez v3, :cond_3
+
+    invoke-static {v2}, Ltt/xinjian/cn/ProjectFiles;->direct(Ljava/io/File;)Z
+
+    move-result v3
+
+    if-nez v3, :cond_0
+
+    goto :goto_2
+
+    .line 406
+    :cond_0
     invoke-virtual {p2}, Lorg/json/JSONArray;->length()I
 
     move-result v3
@@ -355,7 +384,7 @@
 
     if-ge v3, v4, :cond_2
 
-    .line 335
+    .line 407
     new-instance v3, Ljava/lang/StringBuilder;
 
     invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
@@ -376,12 +405,12 @@
 
     move-result-object v3
 
-    .line 336
+    .line 408
     invoke-virtual {v2}, Ljava/io/File;->isDirectory()Z
 
     move-result v4
 
-    .line 337
+    .line 409
     new-instance v5, Lorg/json/JSONObject;
 
     invoke-direct {v5}, Lorg/json/JSONObject;-><init>()V
@@ -398,13 +427,13 @@
 
     move-result-object v5
 
-    if-eqz v4, :cond_0
+    if-eqz v4, :cond_1
 
     const-wide/16 v6, 0x0
 
     goto :goto_1
 
-    :cond_0
+    :cond_1
     invoke-virtual {v2}, Ljava/io/File;->length()J
 
     move-result-wide v6
@@ -418,8 +447,8 @@
 
     invoke-virtual {p2, v5}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
 
-    .line 338
-    if-eqz v4, :cond_1
+    .line 410
+    if-eqz v4, :cond_3
 
     new-instance v4, Ljava/lang/StringBuilder;
 
@@ -441,13 +470,9 @@
 
     invoke-static {v2, v3, p2}, Ltt/xinjian/cn/ProjectFiles;->collect(Ljava/io/File;Ljava/lang/String;Lorg/json/JSONArray;)V
 
-    .line 333
-    :cond_1
-    add-int/lit8 v1, v1, 0x1
+    goto :goto_2
 
-    goto :goto_0
-
-    .line 334
+    .line 406
     :cond_2
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -457,8 +482,15 @@
 
     throw p0
 
-    .line 340
+    .line 404
     :cond_3
+    :goto_2
+    add-int/lit8 v1, v1, 0x1
+
+    goto :goto_0
+
+    .line 412
+    :cond_4
     return-void
 .end method
 
@@ -470,7 +502,7 @@
         }
     .end annotation
 
-    .line 255
+    .line 317
     invoke-virtual {p0}, Ljava/lang/String;->isEmpty()Z
 
     move-result v0
@@ -511,7 +543,14 @@
 
     if-nez v0, :cond_0
 
-    .line 256
+    .line 318
+    invoke-static {p0}, Ltt/xinjian/cn/ProjectFiles;->gitMetadata(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_0
+
+    .line 319
     const-string v0, "(?s).*[\\\\/:*?\"<>|\\p{Cntrl}].*"
 
     invoke-virtual {p0, v0}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
@@ -520,10 +559,10 @@
 
     if-nez p0, :cond_0
 
-    .line 257
+    .line 320
     return-void
 
-    .line 256
+    .line 319
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -542,20 +581,20 @@
         }
     .end annotation
 
-    .line 380
+    .line 452
     invoke-virtual {p0}, Ljava/io/File;->isDirectory()Z
 
     move-result v0
 
     if-eqz v0, :cond_1
 
-    .line 381
+    .line 453
     invoke-static {p1}, Ltt/xinjian/cn/ProjectFiles;->directory(Ljava/io/File;)V
 
-    .line 382
+    .line 454
     nop
 
-    .line 383
+    .line 455
     invoke-static {p0}, Ltt/xinjian/cn/ProjectFiles;->children(Ljava/io/File;)[Ljava/io/File;
 
     move-result-object p0
@@ -591,11 +630,11 @@
 
     goto :goto_0
 
-    .line 384
+    .line 456
     :cond_0
     return-wide v1
 
-    .line 386
+    .line 458
     :cond_1
     new-instance v0, Ljava/io/FileInputStream;
 
@@ -608,7 +647,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 387
+    .line 459
     :try_start_1
     invoke-static {v0, p0, p2, p3}, Ltt/xinjian/cn/ProjectFiles;->transfer(Ljava/io/InputStream;Ljava/io/OutputStream;J)J
 
@@ -616,7 +655,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 388
+    .line 460
     :try_start_2
     invoke-virtual {p0}, Ljava/io/OutputStream;->close()V
     :try_end_2
@@ -624,10 +663,10 @@
 
     invoke-virtual {v0}, Ljava/io/InputStream;->close()V
 
-    .line 387
+    .line 459
     return-wide p1
 
-    .line 386
+    .line 458
     :catchall_0
     move-exception p1
 
@@ -676,12 +715,12 @@
         }
     .end annotation
 
-    .line 200
+    .line 234
     const-string v0, ""
 
     invoke-direct {p0, p1, v0}, Ltt/xinjian/cn/ProjectFiles;->uniqueName(Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 201
+    .line 235
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v1
@@ -690,7 +729,7 @@
 
     move-result-object v1
 
-    .line 202
+    .line 236
     new-instance v2, Ljava/io/File;
 
     iget-object v3, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
@@ -721,11 +760,11 @@
 
     invoke-direct {v3, v2, v4}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 204
+    .line 238
     :try_start_0
     invoke-static {v3}, Ltt/xinjian/cn/ProjectFiles;->directory(Ljava/io/File;)V
 
-    .line 205
+    .line 239
     if-nez p2, :cond_1
 
     if-nez p3, :cond_0
@@ -744,7 +783,7 @@
 
     move-result-object v0
 
-    .line 206
+    .line 240
     :goto_0
     new-instance p2, Lorg/json/JSONObject;
 
@@ -770,7 +809,7 @@
 
     const-string p2, "opened"
 
-    .line 207
+    .line 241
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v3
@@ -779,10 +818,10 @@
 
     move-result-object p1
 
-    .line 208
+    .line 242
     invoke-static {v2, p1}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
 
-    .line 209
+    .line 243
     new-instance p2, Ljava/io/File;
 
     iget-object p3, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
@@ -797,16 +836,16 @@
 
     if-eqz p2, :cond_2
 
-    .line 210
+    .line 244
     nop
 
-    .line 211
+    .line 245
     invoke-static {v2}, Ltt/xinjian/cn/ProjectFiles;->erase(Ljava/io/File;)V
 
-    .line 210
+    .line 244
     return-object p1
 
-    .line 209
+    .line 243
     :cond_2
     :try_start_1
     new-instance p1, Ljava/io/IOException;
@@ -817,13 +856,49 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 211
+    .line 245
     :catchall_0
     move-exception p1
 
     invoke-static {v2}, Ltt/xinjian/cn/ProjectFiles;->erase(Ljava/io/File;)V
 
     throw p1
+.end method
+
+.method private static direct(Ljava/io/File;)Z
+    .locals 3
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/io/IOException;
+        }
+    .end annotation
+
+    .line 327
+    invoke-virtual {p0}, Ljava/io/File;->getCanonicalFile()Ljava/io/File;
+
+    move-result-object v0
+
+    new-instance v1, Ljava/io/File;
+
+    invoke-virtual {p0}, Ljava/io/File;->getParentFile()Ljava/io/File;
+
+    move-result-object v2
+
+    invoke-virtual {v2}, Ljava/io/File;->getCanonicalFile()Ljava/io/File;
+
+    move-result-object v2
+
+    invoke-virtual {p0}, Ljava/io/File;->getName()Ljava/lang/String;
+
+    move-result-object p0
+
+    invoke-direct {v1, v2, p0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {v0, v1}, Ljava/io/File;->equals(Ljava/lang/Object;)Z
+
+    move-result p0
+
+    return p0
 .end method
 
 .method private static directory(Ljava/io/File;)V
@@ -834,7 +909,7 @@
         }
     .end annotation
 
-    .line 287
+    .line 358
     invoke-virtual {p0}, Ljava/io/File;->isDirectory()Z
 
     move-result v0
@@ -856,29 +931,50 @@
 
     throw p0
 
-    .line 288
+    .line 359
     :cond_1
     :goto_0
     return-void
 .end method
 
-.method private static erase(Ljava/io/File;)V
+.method static erase(Ljava/io/File;)V
     .locals 4
 
-    .line 392
+    .line 465
+    const/4 v0, 0x0
+
+    :try_start_0
+    invoke-static {p0}, Ltt/xinjian/cn/ProjectFiles;->direct(Ljava/io/File;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_0
+
     invoke-virtual {p0}, Ljava/io/File;->listFiles()[Ljava/io/File;
 
     move-result-object v0
+    :try_end_0
+    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 393
-    if-eqz v0, :cond_0
+    goto :goto_0
+
+    .line 466
+    :catch_0
+    move-exception v1
+
+    :cond_0
+    :goto_0
+    nop
+
+    .line 467
+    if-eqz v0, :cond_1
 
     array-length v1, v0
 
     const/4 v2, 0x0
 
-    :goto_0
-    if-ge v2, v1, :cond_0
+    :goto_1
+    if-ge v2, v1, :cond_1
 
     aget-object v3, v0, v2
 
@@ -886,13 +982,13 @@
 
     add-int/lit8 v2, v2, 0x1
 
-    goto :goto_0
+    goto :goto_1
 
-    .line 394
-    :cond_0
+    .line 468
+    :cond_1
     invoke-virtual {p0}, Ljava/io/File;->delete()Z
 
-    .line 395
+    .line 469
     return-void
 .end method
 
@@ -904,14 +1000,14 @@
         }
     .end annotation
 
-    .line 504
+    .line 585
     const-string v0, "entry"
 
     iget-object v1, p0, Ltt/xinjian/cn/ProjectFiles;->exportZip:Ljava/io/File;
 
     if-nez v1, :cond_4
 
-    .line 505
+    .line 586
     iget-object v1, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     invoke-virtual {v1}, Landroid/app/Activity;->getCacheDir()Ljava/io/File;
@@ -926,19 +1022,19 @@
 
     move-result-object v1
 
-    .line 506
+    .line 587
     nop
 
-    .line 508
+    .line 589
     :try_start_0
     invoke-static {p1}, Ltt/xinjian/cn/ProjectFiles;->tree(Ljava/io/File;)Lorg/json/JSONArray;
 
     move-result-object v2
 
-    .line 509
+    .line 590
     nop
 
-    .line 510
+    .line 591
     new-instance v3, Ljava/util/zip/ZipOutputStream;
 
     new-instance v4, Ljava/io/BufferedOutputStream;
@@ -953,7 +1049,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_4
 
-    .line 511
+    .line 592
     :try_start_1
     new-instance v4, Ljava/util/zip/ZipEntry;
 
@@ -963,7 +1059,7 @@
 
     invoke-virtual {v3, v4}, Ljava/util/zip/ZipOutputStream;->putNextEntry(Ljava/util/zip/ZipEntry;)V
 
-    .line 512
+    .line 593
     new-instance v4, Lorg/json/JSONObject;
 
     invoke-direct {v4}, Lorg/json/JSONObject;-><init>()V
@@ -988,10 +1084,10 @@
 
     invoke-virtual {v3, v0}, Ljava/util/zip/ZipOutputStream;->write([B)V
 
-    .line 513
+    .line 594
     invoke-virtual {v3}, Ljava/util/zip/ZipOutputStream;->closeEntry()V
 
-    .line 514
+    .line 595
     const-wide/16 v4, 0x0
 
     const/4 v0, 0x0
@@ -1003,26 +1099,26 @@
 
     if-ge v0, v6, :cond_2
 
-    .line 515
+    .line 596
     invoke-virtual {v2, v0}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v6
 
-    .line 516
+    .line 597
     const-string v7, "path"
 
     invoke-virtual {v6, v7}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v7
 
-    .line 517
+    .line 598
     const-string v8, "directory"
 
     invoke-virtual {v6, v8}, Lorg/json/JSONObject;->getBoolean(Ljava/lang/String;)Z
 
     move-result v6
 
-    .line 518
+    .line 599
     new-instance v8, Ljava/util/zip/ZipEntry;
 
     if-eqz v6, :cond_0
@@ -1055,10 +1151,10 @@
 
     invoke-virtual {v3, v8}, Ljava/util/zip/ZipOutputStream;->putNextEntry(Ljava/util/zip/ZipEntry;)V
 
-    .line 519
+    .line 600
     if-nez v6, :cond_1
 
-    .line 520
+    .line 601
     new-instance v6, Ljava/io/FileInputStream;
 
     invoke-static {p1, v7}, Ltt/xinjian/cn/ProjectFiles;->resolve(Ljava/io/File;Ljava/lang/String;)Ljava/io/File;
@@ -1069,7 +1165,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    .line 521
+    .line 602
     const-wide/32 v7, 0x4000000
 
     sub-long/2addr v7, v4
@@ -1083,7 +1179,7 @@
 
     add-long/2addr v4, v7
 
-    .line 522
+    .line 603
     :try_start_3
     invoke-virtual {v6}, Ljava/io/InputStream;->close()V
     :try_end_3
@@ -1091,7 +1187,7 @@
 
     goto :goto_3
 
-    .line 520
+    .line 601
     :catchall_0
     move-exception p1
 
@@ -1111,24 +1207,24 @@
     :goto_2
     throw p1
 
-    .line 524
+    .line 605
     :cond_1
     :goto_3
     invoke-virtual {v3}, Ljava/util/zip/ZipOutputStream;->closeEntry()V
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_2
 
-    .line 514
+    .line 595
     add-int/lit8 v0, v0, 0x1
 
     goto :goto_0
 
-    .line 526
+    .line 607
     :cond_2
     :try_start_6
     invoke-virtual {v3}, Ljava/util/zip/ZipOutputStream;->close()V
 
-    .line 527
+    .line 608
     invoke-virtual {v1}, Ljava/io/File;->length()J
 
     move-result-wide v2
@@ -1139,17 +1235,17 @@
 
     if-gtz p1, :cond_3
 
-    .line 528
+    .line 609
     const-string p1, "name"
 
     invoke-virtual {p2, p1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p1
 
-    .line 529
+    .line 610
     iput-object v1, p0, Ltt/xinjian/cn/ProjectFiles;->exportZip:Ljava/io/File;
 
-    .line 530
+    .line 611
     iget-object p2, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda0;
@@ -1158,21 +1254,21 @@
 
     invoke-virtual {p2, v0}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 536
+    .line 617
     nop
 
-    .line 537
+    .line 618
     nop
 
-    .line 538
+    .line 619
     nop
 
-    .line 537
+    .line 618
     const/4 p1, 0x1
 
     return p1
 
-    .line 527
+    .line 608
     :cond_3
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1184,7 +1280,7 @@
     :try_end_6
     .catchall {:try_start_6 .. :try_end_6} :catchall_4
 
-    .line 510
+    .line 591
     :catchall_2
     move-exception p1
 
@@ -1206,7 +1302,7 @@
     :try_end_8
     .catchall {:try_start_8 .. :try_end_8} :catchall_4
 
-    .line 538
+    .line 619
     :catchall_4
     move-exception p1
 
@@ -1214,7 +1310,7 @@
 
     throw p1
 
-    .line 504
+    .line 585
     :cond_4
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1233,7 +1329,7 @@
         }
     .end annotation
 
-    .line 290
+    .line 361
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     invoke-direct {v0, p0}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
@@ -1249,7 +1345,7 @@
         }
     .end annotation
 
-    .line 416
+    .line 490
     invoke-direct {p0, p1}, Ltt/xinjian/cn/ProjectFiles;->tokenMatches(Ljava/lang/String;)Z
 
     move-result v0
@@ -1270,7 +1366,7 @@
 
     if-nez v4, :cond_0
 
-    .line 417
+    .line 491
     :try_start_0
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
@@ -1293,7 +1389,7 @@
 
     throw p2
 
-    .line 416
+    .line 490
     :cond_0
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1304,6 +1400,19 @@
     throw p1
 .end method
 
+.method private static gitMetadata(Ljava/lang/String;)Z
+    .locals 1
+
+    .line 323
+    const-string v0, "(?i)(?:\\.git[ .]*|git~[1-9][0-9]*)"
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
+
+    move-result p0
+
+    return p0
+.end method
+
 .method private static intLE(Ljava/io/RandomAccessFile;)J
     .locals 4
     .annotation system Ldalvik/annotation/Throws;
@@ -1312,7 +1421,7 @@
         }
     .end annotation
 
-    .line 468
+    .line 549
     invoke-virtual {p0}, Ljava/io/RandomAccessFile;->readInt()I
 
     move-result p0
@@ -1333,7 +1442,7 @@
 .method static synthetic lambda$children$1(Ljava/io/File;Ljava/io/File;)I
     .locals 0
 
-    .line 282
+    .line 353
     invoke-virtual {p0}, Ljava/io/File;->getName()Ljava/lang/String;
 
     move-result-object p0
@@ -1350,80 +1459,249 @@
 .end method
 
 .method private list()Lorg/json/JSONArray;
-    .locals 7
+    .locals 16
     .annotation system Ldalvik/annotation/Throws;
         value = {
             Ljava/lang/Exception;
         }
     .end annotation
 
-    .line 168
-    new-instance v0, Lorg/json/JSONArray;
+    .line 187
+    new-instance v1, Lorg/json/JSONArray;
 
-    invoke-direct {v0}, Lorg/json/JSONArray;-><init>()V
+    invoke-direct {v1}, Lorg/json/JSONArray;-><init>()V
 
-    .line 169
-    iget-object v1, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
+    .line 188
+    move-object/from16 v2, p0
 
-    invoke-static {v1}, Ltt/xinjian/cn/ProjectFiles;->children(Ljava/io/File;)[Ljava/io/File;
+    iget-object v0, v2, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
 
-    move-result-object v1
+    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->children(Ljava/io/File;)[Ljava/io/File;
 
-    array-length v2, v1
+    move-result-object v3
 
-    const/4 v3, 0x0
+    array-length v4, v3
+
+    const/4 v6, 0x0
 
     :goto_0
-    if-ge v3, v2, :cond_1
+    if-ge v6, v4, :cond_4
 
-    aget-object v4, v1, v3
+    aget-object v0, v3, v6
 
-    .line 170
-    invoke-virtual {v4}, Ljava/io/File;->getName()Ljava/lang/String;
+    .line 189
+    invoke-virtual {v0}, Ljava/io/File;->getName()Ljava/lang/String;
 
-    move-result-object v5
+    move-result-object v7
 
-    const-string v6, "[a-f0-9-]{36}"
+    const-string v8, "[a-f0-9-]{36}"
 
-    invoke-virtual {v5, v6}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
+    invoke-virtual {v7, v8}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
+
+    move-result v7
+
+    if-nez v7, :cond_0
+
+    move v15, v6
+
+    goto/16 :goto_5
+
+    .line 191
+    :cond_0
+    :try_start_0
+    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->metadata(Ljava/io/File;)Lorg/json/JSONObject;
+
+    move-result-object v7
+
+    .line 192
+    new-instance v8, Ljava/io/File;
+
+    const-string v9, "files"
+
+    invoke-direct {v8, v0, v9}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 193
+    new-instance v9, Ljava/io/File;
+
+    const-string v10, ".git"
+
+    invoke-direct {v9, v8, v10}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 194
+    invoke-virtual {v9}, Ljava/io/File;->isDirectory()Z
+
+    move-result v10
+
+    if-eqz v10, :cond_1
+
+    invoke-static {v9}, Ltt/xinjian/cn/ProjectFiles;->direct(Ljava/io/File;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_1
+
+    const/4 v10, 0x1
+
+    goto :goto_1
+
+    :cond_1
+    const/4 v10, 0x0
+
+    .line 195
+    :goto_1
+    const-string v11, "git"
+
+    invoke-virtual {v7, v11, v10}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+
+    move-result-object v11
+
+    const-string v12, "modifiedAt"
+
+    invoke-virtual {v8}, Ljava/io/File;->lastModified()J
+
+    move-result-wide v13
+    :try_end_0
+    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_4
+    .catch Lorg/json/JSONException; {:try_start_0 .. :try_end_0} :catch_3
+
+    move v15, v6
+
+    :try_start_1
+    invoke-virtual {v0}, Ljava/io/File;->lastModified()J
+
+    move-result-wide v5
+
+    invoke-static {v13, v14, v5, v6}, Ljava/lang/Math;->max(JJ)J
+
+    move-result-wide v5
+
+    invoke-virtual {v11, v12, v5, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
+    :try_end_1
+    .catch Ljava/io/IOException; {:try_start_1 .. :try_end_1} :catch_2
+    .catch Lorg/json/JSONException; {:try_start_1 .. :try_end_1} :catch_1
+
+    .line 196
+    if-eqz v10, :cond_3
+
+    .line 198
+    :try_start_2
+    new-instance v0, Ljava/io/File;
+
+    const-string v5, "HEAD"
+
+    invoke-direct {v0, v9, v5}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    const/16 v5, 0x400
+
+    invoke-static {v0, v5}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 199
+    const-string v5, "ref: refs/heads/"
+
+    invoke-virtual {v0, v5}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v5
 
-    if-nez v5, :cond_0
+    if-eqz v5, :cond_2
 
-    goto :goto_1
+    const-string v5, "branch"
 
-    .line 171
-    :cond_0
-    :try_start_0
-    invoke-static {v4}, Ltt/xinjian/cn/ProjectFiles;->metadata(Ljava/io/File;)Lorg/json/JSONObject;
+    const/16 v6, 0x10
 
-    move-result-object v4
+    invoke-virtual {v0, v6}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
-    invoke-virtual {v0, v4}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
-    :try_end_0
-    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_1
-    .catch Lorg/json/JSONException; {:try_start_0 .. :try_end_0} :catch_0
+    move-result-object v0
 
-    goto :goto_1
+    invoke-virtual {v7, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
+    .line 200
+    :cond_2
+    new-instance v0, Ljava/io/File;
+
+    const-string v5, "config"
+
+    invoke-direct {v0, v9, v5}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    const/16 v5, 0x4000
+
+    invoke-static {v0, v5}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 201
+    const-string v5, "remoteConfigured"
+
+    const-string v6, "[remote \"origin\"]"
+
+    invoke-virtual {v0, v6}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+    move-result v0
+
+    invoke-virtual {v7, v5, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+    :try_end_2
+    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_0
+    .catch Ljava/io/IOException; {:try_start_2 .. :try_end_2} :catch_2
+    .catch Lorg/json/JSONException; {:try_start_2 .. :try_end_2} :catch_1
+
+    goto :goto_2
+
+    .line 202
     :catch_0
-    move-exception v4
+    move-exception v0
 
-    goto :goto_1
+    :goto_2
+    nop
 
+    .line 204
+    :cond_3
+    :try_start_3
+    invoke-virtual {v1, v7}, Lorg/json/JSONArray;->put(Ljava/lang/Object;)Lorg/json/JSONArray;
+    :try_end_3
+    .catch Ljava/io/IOException; {:try_start_3 .. :try_end_3} :catch_2
+    .catch Lorg/json/JSONException; {:try_start_3 .. :try_end_3} :catch_1
+
+    goto :goto_4
+
+    .line 205
     :catch_1
-    move-exception v4
+    move-exception v0
 
-    .line 169
-    :goto_1
-    add-int/lit8 v3, v3, 0x1
+    goto :goto_4
 
-    goto :goto_0
+    :catch_2
+    move-exception v0
 
-    .line 173
-    :cond_1
-    return-object v0
+    goto :goto_4
+
+    :catch_3
+    move-exception v0
+
+    goto :goto_3
+
+    :catch_4
+    move-exception v0
+
+    :goto_3
+    move v15, v6
+
+    :goto_4
+    nop
+
+    .line 188
+    :goto_5
+    add-int/lit8 v6, v15, 0x1
+
+    goto/16 :goto_0
+
+    .line 207
+    :cond_4
+    return-object v1
 .end method
 
 .method private static metadata(Ljava/io/File;)Lorg/json/JSONObject;
@@ -1434,7 +1712,7 @@
         }
     .end annotation
 
-    .line 306
+    .line 377
     new-instance v0, Landroid/util/AtomicFile;
 
     new-instance v1, Ljava/io/File;
@@ -1445,7 +1723,7 @@
 
     invoke-direct {v0, v1}, Landroid/util/AtomicFile;-><init>(Ljava/io/File;)V
 
-    .line 307
+    .line 378
     invoke-virtual {v0}, Landroid/util/AtomicFile;->openRead()Ljava/io/FileInputStream;
 
     move-result-object p0
@@ -1457,13 +1735,13 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 308
+    .line 379
     const-wide/16 v1, 0x4000
 
     :try_start_1
     invoke-static {p0, v0, v1, v2}, Ltt/xinjian/cn/ProjectFiles;->transfer(Ljava/io/InputStream;Ljava/io/OutputStream;J)J
 
-    .line 309
+    .line 380
     new-instance v1, Lorg/json/JSONObject;
 
     new-instance v2, Ljava/lang/String;
@@ -1480,7 +1758,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 310
+    .line 381
     :try_start_2
     invoke-virtual {v0}, Ljava/io/ByteArrayOutputStream;->close()V
     :try_end_2
@@ -1490,11 +1768,11 @@
 
     invoke-virtual {p0}, Ljava/io/InputStream;->close()V
 
-    .line 309
+    .line 380
     :cond_0
     return-object v1
 
-    .line 307
+    .line 378
     :catchall_0
     move-exception v1
 
@@ -1541,7 +1819,7 @@
 .method private notifyExport(Ljava/lang/String;)V
     .locals 2
 
-    .line 564
+    .line 645
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     new-instance v1, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;
@@ -1550,7 +1828,7 @@
 
     invoke-virtual {v0, v1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 567
+    .line 648
     return-void
 .end method
 
@@ -1562,7 +1840,7 @@
         }
     .end annotation
 
-    .line 248
+    .line 282
     const-string v0, "[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
@@ -1573,24 +1851,30 @@
 
     if-eqz v0, :cond_1
 
-    .line 249
+    .line 283
     new-instance v0, Ljava/io/File;
 
     iget-object v2, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
 
     invoke-direct {v0, v2, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 250
+    .line 284
     invoke-virtual {v0}, Ljava/io/File;->isDirectory()Z
 
     move-result p1
 
     if-eqz p1, :cond_0
 
-    .line 251
+    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->direct(Ljava/io/File;)Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    .line 285
     return-object v0
 
-    .line 250
+    .line 284
     :cond_0
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1598,7 +1882,7 @@
 
     throw p1
 
-    .line 248
+    .line 282
     :cond_1
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1607,7 +1891,7 @@
     throw p1
 .end method
 
-.method private static rejectCaseConflict(Ljava/util/Map;Ljava/lang/String;)V
+.method static rejectCaseConflict(Ljava/util/Map;Ljava/lang/String;)V
     .locals 4
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -1627,12 +1911,12 @@
         }
     .end annotation
 
-    .line 235
+    .line 269
     const/4 v0, 0x0
 
     const/4 v1, 0x0
 
-    .line 237
+    .line 271
     :cond_0
     const/16 v2, 0x2f
 
@@ -1640,20 +1924,20 @@
 
     move-result v1
 
-    .line 238
+    .line 272
     if-gez v1, :cond_1
 
     invoke-virtual {p1}, Ljava/lang/String;->length()I
 
     move-result v1
 
-    .line 239
+    .line 273
     :cond_1
     invoke-virtual {p1, v0, v1}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v2
 
-    .line 240
+    .line 274
     sget-object v3, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
 
     invoke-virtual {v2, v3}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
@@ -1666,7 +1950,7 @@
 
     check-cast v3, Ljava/lang/String;
 
-    .line 241
+    .line 275
     if-eqz v3, :cond_3
 
     invoke-virtual {v3, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -1686,7 +1970,7 @@
 
     throw p0
 
-    .line 242
+    .line 276
     :cond_3
     :goto_0
     invoke-virtual {p1}, Ljava/lang/String;->length()I
@@ -1697,18 +1981,18 @@
 
     return-void
 
-    .line 243
+    .line 277
     :cond_4
     add-int/lit8 v1, v1, 0x1
 
-    .line 244
+    .line 278
     invoke-virtual {p1}, Ljava/lang/String;->length()I
 
     move-result v2
 
     if-lt v1, v2, :cond_0
 
-    .line 245
+    .line 279
     return-void
 .end method
 
@@ -1720,14 +2004,14 @@
         }
     .end annotation
 
-    .line 473
+    .line 554
     new-instance v0, Ljava/io/RandomAccessFile;
 
     const-string v1, "r"
 
     invoke-direct {v0, p0, v1}, Ljava/io/RandomAccessFile;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 474
+    .line 555
     :try_start_0
     invoke-virtual {v0}, Ljava/io/RandomAccessFile;->length()J
 
@@ -1743,7 +2027,7 @@
 
     new-array v1, p0, [B
 
-    .line 475
+    .line 556
     invoke-virtual {v0}, Ljava/io/RandomAccessFile;->length()J
 
     move-result-wide v2
@@ -1754,10 +2038,10 @@
 
     invoke-virtual {v0, v2, v3}, Ljava/io/RandomAccessFile;->seek(J)V
 
-    .line 476
+    .line 557
     invoke-virtual {v0, v1}, Ljava/io/RandomAccessFile;->readFully([B)V
 
-    .line 477
+    .line 558
     invoke-static {v1}, Ljava/nio/ByteBuffer;->wrap([B)Ljava/nio/ByteBuffer;
 
     move-result-object v1
@@ -1768,13 +2052,13 @@
 
     move-result-object v1
 
-    .line 478
+    .line 559
     add-int/lit8 v2, p0, -0x16
 
     :goto_0
     if-ltz v2, :cond_6
 
-    .line 479
+    .line 560
     invoke-virtual {v1, v2}, Ljava/nio/ByteBuffer;->getInt(I)I
 
     move-result v3
@@ -1801,7 +2085,7 @@
 
     goto/16 :goto_2
 
-    .line 480
+    .line 561
     :cond_0
     add-int/lit8 p0, v2, 0x4
 
@@ -1821,7 +2105,7 @@
 
     add-int/lit8 p0, v2, 0xa
 
-    .line 481
+    .line 562
     invoke-virtual {v1, p0}, Ljava/nio/ByteBuffer;->getShort(I)S
 
     move-result p0
@@ -1830,7 +2114,7 @@
 
     if-ne p0, p1, :cond_6
 
-    .line 482
+    .line 563
     add-int/lit8 p0, v2, 0x10
 
     invoke-virtual {v1, p0}, Ljava/nio/ByteBuffer;->getInt(I)I
@@ -1843,7 +2127,7 @@
 
     and-long/2addr v6, v8
 
-    .line 483
+    .line 564
     add-int/lit8 p0, v2, 0xc
 
     invoke-virtual {v1, p0}, Ljava/nio/ByteBuffer;->getInt(I)I
@@ -1856,7 +2140,7 @@
 
     add-long/2addr v8, v6
 
-    .line 484
+    .line 565
     invoke-virtual {v0}, Ljava/io/RandomAccessFile;->length()J
 
     move-result-wide v10
@@ -1873,13 +2157,13 @@
 
     if-nez p0, :cond_6
 
-    .line 485
+    .line 566
     const/4 p0, 0x0
 
     :goto_1
     if-ge p0, p1, :cond_4
 
-    .line 486
+    .line 567
     const-wide/16 v1, 0x2e
 
     add-long v3, v6, v1
@@ -1890,11 +2174,11 @@
 
     if-gtz v10, :cond_3
 
-    .line 487
+    .line 568
     :try_start_1
     invoke-virtual {v0, v6, v7}, Ljava/io/RandomAccessFile;->seek(J)V
 
-    .line 488
+    .line 569
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->intLE(Ljava/io/RandomAccessFile;)J
 
     move-result-wide v3
@@ -1905,14 +2189,14 @@
 
     if-nez v12, :cond_2
 
-    .line 489
+    .line 570
     const-wide/16 v3, 0x1c
 
     add-long/2addr v3, v6
 
     invoke-virtual {v0, v3, v4}, Ljava/io/RandomAccessFile;->seek(J)V
 
-    .line 490
+    .line 571
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->shortLE(Ljava/io/RandomAccessFile;)I
 
     move-result v3
@@ -1929,19 +2213,19 @@
 
     add-int/2addr v3, v4
 
-    .line 491
+    .line 572
     const-wide/16 v4, 0x26
 
     add-long/2addr v4, v6
 
     invoke-virtual {v0, v4, v5}, Ljava/io/RandomAccessFile;->seek(J)V
 
-    .line 492
+    .line 573
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->intLE(Ljava/io/RandomAccessFile;)J
 
     move-result-wide v4
 
-    .line 493
+    .line 574
     const/16 v10, 0x10
 
     ushr-long/2addr v4, v10
@@ -1956,19 +2240,19 @@
 
     if-eqz v12, :cond_1
 
-    .line 494
+    .line 575
     int-to-long v3, v3
 
     add-long/2addr v3, v1
 
     add-long/2addr v6, v3
 
-    .line 485
+    .line 566
     add-int/lit8 p0, p0, 0x1
 
     goto :goto_1
 
-    .line 493
+    .line 574
     :cond_1
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1978,7 +2262,7 @@
 
     throw p0
 
-    .line 488
+    .line 569
     :cond_2
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1986,7 +2270,7 @@
 
     throw p0
 
-    .line 486
+    .line 567
     :cond_3
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -1996,30 +2280,30 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 496
+    .line 577
     :cond_4
     cmp-long p0, v6, v8
 
     if-nez p0, :cond_6
 
-    .line 499
+    .line 580
     invoke-virtual {v0}, Ljava/io/RandomAccessFile;->close()V
 
-    .line 496
+    .line 577
     return-void
 
-    .line 478
+    .line 559
     :cond_5
     :goto_2
     add-int/lit8 v2, v2, -0x1
 
     goto/16 :goto_0
 
-    .line 499
+    .line 580
     :cond_6
     invoke-virtual {v0}, Ljava/io/RandomAccessFile;->close()V
 
-    .line 500
+    .line 581
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string p1, "ZIP \u76ee\u5f55\u683c\u5f0f\u65e0\u6548\u3002"
@@ -2028,7 +2312,7 @@
 
     throw p0
 
-    .line 473
+    .line 554
     :catchall_0
     move-exception p0
 
@@ -2056,14 +2340,14 @@
         }
     .end annotation
 
-    .line 344
+    .line 416
     invoke-virtual {p4}, Ljava/io/File;->exists()Z
 
     move-result v0
 
     if-eqz v0, :cond_d
 
-    .line 345
+    .line 417
     invoke-virtual {p6}, Ljava/lang/String;->isEmpty()Z
 
     move-result v0
@@ -2103,18 +2387,18 @@
 
     move-result-object v0
 
-    .line 346
+    .line 418
     :goto_0
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
 
-    .line 347
+    .line 419
     invoke-virtual {v0}, Ljava/io/File;->exists()Z
 
     move-result v1
 
     if-nez v1, :cond_c
 
-    .line 348
+    .line 420
     invoke-virtual {v0}, Ljava/io/File;->getCanonicalPath()Ljava/lang/String;
 
     move-result-object v1
@@ -2147,7 +2431,7 @@
 
     if-nez v1, :cond_b
 
-    .line 351
+    .line 423
     invoke-virtual {p4}, Ljava/io/File;->isDirectory()Z
 
     move-result v1
@@ -2171,7 +2455,7 @@
 
     invoke-direct {v1}, Lorg/json/JSONArray;-><init>()V
 
-    .line 352
+    .line 424
     :goto_1
     const/4 v2, 0x0
 
@@ -2184,7 +2468,7 @@
 
     if-ge v2, v3, :cond_2
 
-    .line 353
+    .line 425
     new-instance v3, Ljava/lang/StringBuilder;
 
     invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
@@ -2217,18 +2501,18 @@
 
     invoke-static {v3}, Ltt/xinjian/cn/ProjectFiles;->validatePath(Ljava/lang/String;)V
 
-    .line 352
+    .line 424
     add-int/lit8 v2, v2, 0x1
 
     goto :goto_2
 
-    .line 355
+    .line 427
     :cond_2
     const/4 v2, 0x1
 
     if-eqz p7, :cond_4
 
-    .line 356
+    .line 428
     invoke-virtual {v1}, Lorg/json/JSONArray;->length()I
 
     move-result p3
@@ -2237,7 +2521,7 @@
 
     invoke-static {p2, p3}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
 
-    .line 357
+    .line 429
     new-instance p2, Ljava/io/File;
 
     new-instance p3, Ljava/lang/StringBuilder;
@@ -2264,13 +2548,13 @@
 
     invoke-direct {p2, p1, p3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 359
+    .line 431
     const-wide/32 p5, 0x4000000
 
     :try_start_0
     invoke-static {p4, p2, p5, p6}, Ltt/xinjian/cn/ProjectFiles;->copy(Ljava/io/File;Ljava/io/File;J)J
 
-    .line 360
+    .line 432
     invoke-virtual {p2, v0}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result p1
@@ -2279,13 +2563,13 @@
 
     if-eqz p1, :cond_3
 
-    .line 361
+    .line 433
     invoke-static {p2}, Ltt/xinjian/cn/ProjectFiles;->erase(Ljava/io/File;)V
 
-    .line 362
+    .line 434
     return v2
 
-    .line 360
+    .line 432
     :cond_3
     :try_start_1
     new-instance p1, Ljava/io/IOException;
@@ -2296,7 +2580,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 361
+    .line 433
     :catchall_0
     move-exception p1
 
@@ -2304,7 +2588,7 @@
 
     throw p1
 
-    .line 364
+    .line 436
     :cond_4
     const-string p2, "entry"
 
@@ -2312,14 +2596,14 @@
 
     move-result-object p7
 
-    .line 365
+    .line 437
     invoke-virtual {p4, v0}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result v1
 
     if-eqz v1, :cond_a
 
-    .line 367
+    .line 439
     :try_start_2
     invoke-virtual {p7, p5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -2349,7 +2633,7 @@
 
     if-eqz v1, :cond_7
 
-    .line 368
+    .line 440
     :cond_5
     invoke-virtual {p6}, Ljava/lang/String;->isEmpty()Z
 
@@ -2389,16 +2673,16 @@
     :goto_3
     invoke-virtual {p3, p2, p5}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 369
+    .line 441
     invoke-static {p1, p3}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
     :try_end_2
     .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_0
 
-    .line 374
+    .line 446
     :cond_7
     nop
 
-    .line 375
+    .line 447
     invoke-virtual {p6}, Ljava/lang/String;->isEmpty()Z
 
     move-result p1
@@ -2407,15 +2691,15 @@
 
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->erase(Ljava/io/File;)V
 
-    .line 376
+    .line 448
     :cond_8
     return v2
 
-    .line 371
+    .line 443
     :catch_0
     move-exception p1
 
-    .line 372
+    .line 444
     invoke-virtual {v0, p4}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result p2
@@ -2430,11 +2714,11 @@
 
     throw p2
 
-    .line 373
+    .line 445
     :cond_9
     throw p1
 
-    .line 365
+    .line 437
     :cond_a
     new-instance p1, Ljava/io/IOException;
 
@@ -2442,7 +2726,7 @@
 
     throw p1
 
-    .line 349
+    .line 421
     :cond_b
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2452,7 +2736,7 @@
 
     throw p1
 
-    .line 347
+    .line 419
     :cond_c
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2462,7 +2746,7 @@
 
     throw p1
 
-    .line 344
+    .line 416
     :cond_d
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2481,7 +2765,7 @@
         }
     .end annotation
 
-    .line 276
+    .line 347
     invoke-virtual {p0}, Ljava/io/File;->getParentFile()Ljava/io/File;
 
     move-result-object p0
@@ -2492,10 +2776,10 @@
 
     if-eqz p0, :cond_0
 
-    .line 277
+    .line 348
     return-void
 
-    .line 276
+    .line 347
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2514,7 +2798,7 @@
         }
     .end annotation
 
-    .line 329
+    .line 400
     invoke-static {p0}, Ltt/xinjian/cn/ProjectFiles;->tree(Ljava/io/File;)Lorg/json/JSONArray;
 
     move-result-object p0
@@ -2529,10 +2813,10 @@
 
     if-gt p0, p1, :cond_0
 
-    .line 330
+    .line 401
     return-void
 
-    .line 329
+    .line 400
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2551,15 +2835,15 @@
         }
     .end annotation
 
-    .line 260
+    .line 331
     invoke-static {p1}, Ltt/xinjian/cn/ProjectFiles;->validatePath(Ljava/lang/String;)V
 
-    .line 261
+    .line 332
     new-instance v0, Ljava/io/File;
 
     invoke-direct {v0, p0, p1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
-    .line 262
+    .line 333
     invoke-virtual {v0}, Ljava/io/File;->getCanonicalPath()Ljava/lang/String;
 
     move-result-object v1
@@ -2596,10 +2880,10 @@
 
     if-eqz p0, :cond_0
 
-    .line 265
+    .line 336
     return-object v0
 
-    .line 263
+    .line 334
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2611,14 +2895,14 @@
 .end method
 
 .method private run(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
-    .locals 17
+    .locals 19
     .annotation system Ldalvik/annotation/Throws;
         value = {
             Ljava/lang/Exception;
         }
     .end annotation
 
-    .line 60
+    .line 62
     move-object/from16 v9, p0
 
     move-object/from16 v0, p1
@@ -2633,33 +2917,35 @@
 
     invoke-static {v2}, Ltt/xinjian/cn/ProjectFiles;->directory(Ljava/io/File;)V
 
-    .line 61
+    .line 63
     invoke-virtual/range {p1 .. p1}, Ljava/lang/String;->hashCode()I
 
     move-result v2
 
-    const/4 v5, 0x4
+    const/4 v11, 0x6
 
-    const/4 v8, 0x3
+    const/4 v12, 0x3
 
-    const/4 v10, 0x2
+    const/4 v13, 0x5
 
-    const/4 v11, 0x0
+    const/4 v14, 0x2
 
-    const/4 v12, 0x1
+    const/4 v15, 0x0
 
-    .line 70
-    invoke-static {v12}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+    const/4 v3, 0x1
 
-    move-result-object v13
+    .line 81
+    invoke-static {v3}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
 
-    .line 61
-    const/4 v14, -0x1
+    move-result-object v16
+
+    .line 63
+    const/16 v17, -0x1
 
     sparse-switch v2, :sswitch_data_0
 
     :cond_0
-    goto :goto_0
+    goto/16 :goto_0
 
     :sswitch_0
     const-string v2, "importFinish"
@@ -2670,9 +2956,9 @@
 
     if-eqz v2, :cond_0
 
-    const/4 v2, 0x5
+    const/16 v2, 0x9
 
-    goto :goto_1
+    goto/16 :goto_1
 
     :sswitch_1
     const-string v2, "importCancel"
@@ -2683,7 +2969,7 @@
 
     if-eqz v2, :cond_0
 
-    const/4 v2, 0x6
+    const/16 v2, 0xa
 
     goto :goto_1
 
@@ -2696,7 +2982,7 @@
 
     if-eqz v2, :cond_0
 
-    const/4 v2, 0x4
+    const/16 v2, 0x8
 
     goto :goto_1
 
@@ -2709,38 +2995,12 @@
 
     if-eqz v2, :cond_0
 
-    const/4 v2, 0x3
+    const/4 v2, 0x7
 
     goto :goto_1
 
     :sswitch_4
-    const-string v2, "list"
-
-    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    const/4 v2, 0x0
-
-    goto :goto_1
-
-    :sswitch_5
-    const-string v2, "createTemplate"
-
-    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    const/4 v2, 0x2
-
-    goto :goto_1
-
-    :sswitch_6
-    const-string v2, "create"
+    const-string v2, "gitStart"
 
     invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
@@ -2752,59 +3012,126 @@
 
     goto :goto_1
 
+    :sswitch_5
+    const-string v2, "gitAvailable"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x0
+
+    goto :goto_1
+
+    :sswitch_6
+    const-string v2, "gitPoll"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x2
+
+    goto :goto_1
+
+    :sswitch_7
+    const-string v2, "list"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x4
+
+    goto :goto_1
+
+    :sswitch_8
+    const-string v2, "createTemplate"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x6
+
+    goto :goto_1
+
+    :sswitch_9
+    const-string v2, "gitCancel"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x3
+
+    goto :goto_1
+
+    :sswitch_a
+    const-string v2, "create"
+
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v2
+
+    if-eqz v2, :cond_0
+
+    const/4 v2, 0x5
+
+    goto :goto_1
+
     :goto_0
     const/4 v2, -0x1
 
     :goto_1
-    const/4 v15, 0x0
+    const/4 v4, 0x0
 
     packed-switch v2, :pswitch_data_0
 
-    .line 72
-    invoke-direct {v9, v1}, Ltt/xinjian/cn/ProjectFiles;->project(Ljava/lang/String;)Ljava/io/File;
+    .line 83
+    iget-object v2, v9, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
 
-    move-result-object v2
+    invoke-virtual {v2, v1}, Ltt/xinjian/cn/GitWorkspace;->locksProject(Ljava/lang/String;)Z
 
-    .line 73
-    new-instance v15, Ljava/io/File;
+    move-result v2
 
-    const-string v3, "files"
+    if-nez v2, :cond_1d
 
-    invoke-direct {v15, v2, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    const-string v2, "deleteProject"
 
-    .line 74
-    invoke-static {v2}, Ltt/xinjian/cn/ProjectFiles;->metadata(Ljava/io/File;)Lorg/json/JSONObject;
-
-    move-result-object v3
-
-    .line 75
-    const-string v4, "tree"
-
-    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v4
 
-    if-eqz v4, :cond_2
+    if-eqz v4, :cond_3
 
-    const-string v0, "nodes"
+    iget-object v4, v9, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
 
-    invoke-static {v15}, Ltt/xinjian/cn/ProjectFiles;->tree(Ljava/io/File;)Lorg/json/JSONArray;
+    invoke-virtual {v4, v1}, Ltt/xinjian/cn/GitWorkspace;->busy(Ljava/lang/String;)Z
 
-    move-result-object v1
+    move-result v4
 
-    invoke-virtual {v3, v0, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    if-nez v4, :cond_1d
 
-    move-result-object v0
+    goto/16 :goto_2
 
-    return-object v0
-
-    .line 70
+    .line 81
     :pswitch_0
     invoke-direct {v9, v1}, Ltt/xinjian/cn/ProjectFiles;->cancel(Ljava/lang/String;)V
 
-    return-object v13
+    return-object v16
 
-    .line 69
+    .line 80
     :pswitch_1
     invoke-direct {v9, v1, v6}, Ltt/xinjian/cn/ProjectFiles;->finish(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;
 
@@ -2812,7 +3139,7 @@
 
     return-object v0
 
-    .line 68
+    .line 79
     :pswitch_2
     invoke-direct {v9, v1, v6, v7}, Ltt/xinjian/cn/ProjectFiles;->append(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z
 
@@ -2824,7 +3151,7 @@
 
     return-object v0
 
-    .line 67
+    .line 78
     :pswitch_3
     invoke-direct {v9, v6}, Ltt/xinjian/cn/ProjectFiles;->begin(Ljava/lang/String;)Ljava/lang/String;
 
@@ -2832,7 +3159,7 @@
 
     return-object v0
 
-    .line 65
+    .line 76
     :pswitch_4
     invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->length()I
 
@@ -2842,18 +3169,18 @@
 
     if-gt v0, v1, :cond_1
 
-    .line 66
+    .line 77
     new-instance v0, Lorg/json/JSONObject;
 
     invoke-direct {v0, v7}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    invoke-direct {v9, v6, v15, v0}, Ltt/xinjian/cn/ProjectFiles;->create(Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)Lorg/json/JSONObject;
+    invoke-direct {v9, v6, v4, v0}, Ltt/xinjian/cn/ProjectFiles;->create(Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
     move-result-object v0
 
     return-object v0
 
-    .line 65
+    .line 76
     :cond_1
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -2863,15 +3190,15 @@
 
     throw v0
 
-    .line 63
+    .line 74
     :pswitch_5
-    invoke-direct {v9, v6, v15, v15}, Ltt/xinjian/cn/ProjectFiles;->create(Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)Lorg/json/JSONObject;
+    invoke-direct {v9, v6, v4, v4}, Ltt/xinjian/cn/ProjectFiles;->create(Ljava/lang/String;Ljava/io/File;Lorg/json/JSONObject;)Lorg/json/JSONObject;
 
     move-result-object v0
 
     return-object v0
 
-    .line 62
+    .line 73
     :pswitch_6
     invoke-direct/range {p0 .. p0}, Ltt/xinjian/cn/ProjectFiles;->list()Lorg/json/JSONArray;
 
@@ -2879,42 +3206,11 @@
 
     return-object v0
 
-    .line 76
-    :cond_2
-    const-string v4, "open"
+    .line 72
+    :pswitch_7
+    iget-object v0, v9, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
 
-    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_3
-
-    .line 77
-    const-string v0, "opened"
-
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-
-    move-result-wide v4
-
-    invoke-virtual {v3, v0, v4, v5}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
-
-    .line 78
-    invoke-static {v2, v3}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
-
-    .line 79
-    return-object v3
-
-    .line 81
-    :cond_3
-    const-string v4, "export"
-
-    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v4
-
-    if-eqz v4, :cond_4
-
-    invoke-direct {v9, v15, v3}, Ltt/xinjian/cn/ProjectFiles;->export(Ljava/io/File;Lorg/json/JSONObject;)Z
+    invoke-virtual {v0, v1}, Ltt/xinjian/cn/GitWorkspace;->cancel(Ljava/lang/String;)Z
 
     move-result v0
 
@@ -2924,300 +3220,495 @@
 
     return-object v0
 
-    .line 82
-    :cond_4
-    const-string v4, "renameProject"
+    .line 70
+    :pswitch_8
+    :try_start_0
+    iget-object v0, v9, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
 
-    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v1}, Ltt/xinjian/cn/GitWorkspace;->poll(Ljava/lang/String;)Lorg/json/JSONObject;
 
-    move-result v4
+    move-result-object v0
+    :try_end_0
+    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
 
-    if-eqz v4, :cond_5
+    return-object v0
 
-    .line 83
-    invoke-direct {v9, v6, v1}, Ltt/xinjian/cn/ProjectFiles;->uniqueName(Ljava/lang/String;Ljava/lang/String;)V
+    .line 71
+    :catch_0
+    move-exception v0
 
-    .line 84
-    const-string v0, "name"
+    new-instance v1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
-    invoke-virtual {v3, v0, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v0}, Ljava/io/IOException;->getMessage()Ljava/lang/String;
 
-    .line 85
-    invoke-static {v2, v3}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+    move-result-object v0
+
+    invoke-direct {v1, v0}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw v1
+
+    .line 66
+    :pswitch_9
+    invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->length()I
+
+    move-result v0
+
+    const v2, 0x8000
+
+    if-gt v0, v2, :cond_2
+
+    .line 67
+    :try_start_1
+    iget-object v0, v9, Ltt/xinjian/cn/ProjectFiles;->git:Ltt/xinjian/cn/GitWorkspace;
+
+    new-instance v2, Lorg/json/JSONObject;
+
+    invoke-direct {v2, v7}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0, v6, v1, v2}, Ltt/xinjian/cn/GitWorkspace;->start(Ljava/lang/String;Ljava/lang/String;Lorg/json/JSONObject;)Ljava/lang/String;
+
+    move-result-object v0
+    :try_end_1
+    .catch Ljava/io/IOException; {:try_start_1 .. :try_end_1} :catch_1
+
+    return-object v0
+
+    .line 68
+    :catch_1
+    move-exception v0
+
+    new-instance v1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
+
+    invoke-virtual {v0}, Ljava/io/IOException;->getMessage()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-direct {v1, v0}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw v1
+
+    .line 66
+    :cond_2
+    new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
+
+    const-string v1, "Git \u53c2\u6570\u8fc7\u591a\u3002"
+
+    invoke-direct {v0, v1}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
+    .line 64
+    :pswitch_a
+    invoke-static {}, Ltt/xinjian/cn/GitWorkspace;->available()Z
+
+    move-result v0
+
+    invoke-static {v0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+
+    move-result-object v0
+
+    return-object v0
 
     .line 86
-    return-object v3
+    :cond_3
+    :goto_2
+    invoke-direct {v9, v1}, Ltt/xinjian/cn/ProjectFiles;->project(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object v4
+
+    .line 87
+    new-instance v5, Ljava/io/File;
+
+    const-string v8, "files"
+
+    invoke-direct {v5, v4, v8}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
 
     .line 88
-    :cond_5
-    const-string v1, "deleteProject"
+    invoke-static {v4}, Ltt/xinjian/cn/ProjectFiles;->metadata(Ljava/io/File;)Lorg/json/JSONObject;
 
-    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result-object v8
+
+    .line 89
+    const-string v10, "tree"
+
+    invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_4
+
+    const-string v0, "nodes"
+
+    invoke-static {v5}, Ltt/xinjian/cn/ProjectFiles;->tree(Ljava/io/File;)Lorg/json/JSONArray;
+
+    move-result-object v1
+
+    invoke-virtual {v8, v0, v1}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object v0
+
+    return-object v0
+
+    .line 90
+    :cond_4
+    const-string v10, "open"
+
+    invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_5
+
+    .line 91
+    const-string v0, "opened"
+
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v1
+
+    invoke-virtual {v8, v0, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
+
+    .line 92
+    invoke-static {v4, v8}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+
+    .line 93
+    return-object v8
+
+    .line 95
+    :cond_5
+    const-string v10, "export"
+
+    invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_6
+
+    invoke-direct {v9, v5, v8}, Ltt/xinjian/cn/ProjectFiles;->export(Ljava/io/File;Lorg/json/JSONObject;)Z
+
+    move-result v0
+
+    invoke-static {v0}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+
+    move-result-object v0
+
+    return-object v0
+
+    .line 96
+    :cond_6
+    const-string v10, "favorite"
+
+    invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v18
+
+    if-eqz v18, :cond_7
+
+    .line 97
+    invoke-static/range {p4 .. p4}, Ljava/lang/Boolean;->parseBoolean(Ljava/lang/String;)Z
+
+    move-result v0
+
+    invoke-virtual {v8, v10, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Z)Lorg/json/JSONObject;
+
+    .line 98
+    invoke-static {v4, v8}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+
+    .line 99
+    return-object v8
+
+    .line 101
+    :cond_7
+    const-string v10, "renameProject"
+
+    invoke-virtual {v10, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v10
+
+    if-eqz v10, :cond_8
+
+    .line 102
+    invoke-direct {v9, v6, v1}, Ltt/xinjian/cn/ProjectFiles;->uniqueName(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 103
+    const-string v0, "name"
+
+    invoke-virtual {v8, v0, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    .line 104
+    invoke-static {v4, v8}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+
+    .line 105
+    return-object v8
+
+    .line 107
+    :cond_8
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_7
+    if-eqz v1, :cond_a
 
-    .line 89
+    .line 108
     new-instance v0, Ljava/io/File;
 
     iget-object v1, v9, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
 
-    new-instance v3, Ljava/lang/StringBuilder;
+    new-instance v2, Ljava/lang/StringBuilder;
 
-    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
 
-    const-string v4, ".deleted-"
+    const-string v3, ".deleted-"
 
-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    move-result-object v3
+    move-result-object v2
 
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
-    move-result-object v4
-
-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
-
     move-result-object v3
 
-    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
 
-    move-result-object v3
+    move-result-object v2
 
-    invoke-direct {v0, v1, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-    .line 90
-    invoke-virtual {v2, v0}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
+    move-result-object v2
+
+    invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 109
+    invoke-virtual {v4, v0}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_6
+    if-eqz v1, :cond_9
 
-    .line 91
+    .line 110
     invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->erase(Ljava/io/File;)V
 
-    .line 92
-    return-object v13
+    .line 111
+    return-object v16
 
-    .line 90
-    :cond_6
+    .line 109
+    :cond_9
     new-instance v0, Ljava/io/IOException;
 
     invoke-direct {v0}, Ljava/io/IOException;-><init>()V
 
     throw v0
 
-    .line 94
-    :cond_7
+    .line 113
+    :cond_a
     const-string v1, "entry"
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v4
+    move-result v2
 
-    if-eqz v4, :cond_8
+    if-eqz v2, :cond_b
 
     invoke-virtual/range {p3 .. p3}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v4
+    move-result v2
 
-    if-eqz v4, :cond_8
+    if-eqz v2, :cond_b
 
-    .line 95
+    .line 114
     const-string v0, ""
 
-    invoke-virtual {v3, v1, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    invoke-virtual {v8, v1, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 96
-    invoke-static {v2, v3}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+    .line 115
+    invoke-static {v4, v8}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
 
-    .line 97
-    return-object v13
+    .line 116
+    return-object v16
 
-    .line 99
-    :cond_8
-    invoke-static {v15, v6}, Ltt/xinjian/cn/ProjectFiles;->resolve(Ljava/io/File;Ljava/lang/String;)Ljava/io/File;
+    .line 118
+    :cond_b
+    invoke-static {v5, v6}, Ltt/xinjian/cn/ProjectFiles;->resolve(Ljava/io/File;Ljava/lang/String;)Ljava/io/File;
 
-    move-result-object v4
+    move-result-object v10
 
-    .line 100
+    .line 119
     invoke-virtual/range {p1 .. p1}, Ljava/lang/String;->hashCode()I
 
-    move-result v16
+    move-result v2
 
-    sparse-switch v16, :sswitch_data_1
+    sparse-switch v2, :sswitch_data_1
 
-    :cond_9
-    goto/16 :goto_2
+    :cond_c
+    goto/16 :goto_3
 
-    :sswitch_7
-    const-string v8, "importAsset"
+    :sswitch_b
+    const-string v2, "importAsset"
 
-    invoke-virtual {v0, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x4
 
-    goto/16 :goto_3
+    goto/16 :goto_4
 
-    :sswitch_8
-    const-string v5, "writeExpected"
+    :sswitch_c
+    const-string v2, "writeExpected"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x7
 
-    goto/16 :goto_3
+    goto/16 :goto_4
 
-    :sswitch_9
-    const-string v5, "write"
+    :sswitch_d
+    const-string v2, "write"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x6
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_a
-    const-string v5, "mkdir"
+    :sswitch_e
+    const-string v2, "mkdir"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x0
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_b
+    :sswitch_f
     invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/16 v0, 0x8
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_c
-    const-string v5, "bytes"
+    :sswitch_10
+    const-string v2, "bytes"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x3
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_d
-    const-string v5, "read"
+    :sswitch_11
+    const-string v2, "read"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x2
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_e
-    const-string v5, "move"
+    :sswitch_12
+    const-string v2, "move"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/16 v0, 0xa
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_f
-    const-string v5, "make"
+    :sswitch_13
+    const-string v2, "make"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x1
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_10
-    const-string v5, "copy"
+    :sswitch_14
+    const-string v2, "copy"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/16 v0, 0xb
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_11
-    const-string v5, "preview"
+    :sswitch_15
+    const-string v2, "preview"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/4 v0, 0x5
 
-    goto :goto_3
+    goto :goto_4
 
-    :sswitch_12
-    const-string v5, "delete"
+    :sswitch_16
+    const-string v2, "delete"
 
-    invoke-virtual {v0, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_9
+    if-eqz v0, :cond_c
 
     const/16 v0, 0x9
 
-    goto :goto_3
-
-    :goto_2
-    const/4 v0, -0x1
+    goto :goto_4
 
     :goto_3
-    const-string v5, "\u8bf7\u586b\u5199\u76ee\u6807\u8def\u5f84\u3002"
+    const/4 v0, -0x1
 
-    const-string v8, "\u540d\u79f0\u5df2\u5b58\u5728\u3002"
+    :goto_4
+    const-string v2, "\u8bf7\u586b\u5199\u76ee\u6807\u8def\u5f84\u3002"
 
-    const/high16 v14, 0x800000
+    const-string v11, "\u540d\u79f0\u5df2\u5b58\u5728\u3002"
+
+    const/high16 v12, 0x800000
 
     packed-switch v0, :pswitch_data_1
 
-    .line 163
+    .line 182
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u672a\u77e5\u5de5\u7a0b\u64cd\u4f5c\u3002"
@@ -3226,32 +3717,32 @@
 
     throw v0
 
-    .line 161
-    :pswitch_7
+    .line 180
+    :pswitch_b
     invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->isEmpty()Z
 
     move-result v0
 
-    if-nez v0, :cond_a
+    if-nez v0, :cond_d
 
-    .line 162
-    const/4 v8, 0x1
+    .line 181
+    const/4 v0, 0x1
 
     move-object/from16 v1, p0
 
-    move-object v0, v3
+    move-object v2, v4
 
-    move-object v3, v15
+    move-object v3, v5
 
-    move-object v10, v4
-
-    move-object v4, v0
+    move-object v4, v8
 
     move-object v5, v10
 
     move-object/from16 v6, p3
 
     move-object/from16 v7, p4
+
+    move v8, v0
 
     invoke-direct/range {v1 .. v8}, Ltt/xinjian/cn/ProjectFiles;->relocate(Ljava/io/File;Ljava/io/File;Lorg/json/JSONObject;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Z)Z
 
@@ -3263,40 +3754,40 @@
 
     return-object v0
 
-    .line 161
-    :cond_a
+    .line 180
+    :cond_d
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
-    invoke-direct {v0, v5}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+    invoke-direct {v0, v2}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
 
     throw v0
 
-    .line 158
-    :pswitch_8
-    move-object v0, v3
-
-    move-object v10, v4
-
+    .line 177
+    :pswitch_c
     invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->isEmpty()Z
 
-    move-result v1
+    move-result v0
 
-    if-nez v1, :cond_b
+    if-nez v0, :cond_e
 
-    .line 159
-    const/4 v8, 0x0
+    .line 178
+    const/4 v0, 0x0
 
     move-object/from16 v1, p0
 
-    move-object v3, v15
+    move-object v2, v4
 
-    move-object v4, v0
+    move-object v3, v5
+
+    move-object v4, v8
 
     move-object v5, v10
 
     move-object/from16 v6, p3
 
     move-object/from16 v7, p4
+
+    move v8, v0
 
     invoke-direct/range {v1 .. v8}, Ltt/xinjian/cn/ProjectFiles;->relocate(Ljava/io/File;Ljava/io/File;Lorg/json/JSONObject;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Z)Z
 
@@ -3308,33 +3799,33 @@
 
     return-object v0
 
-    .line 158
-    :cond_b
+    .line 177
+    :cond_e
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
-    invoke-direct {v0, v5}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+    invoke-direct {v0, v2}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
 
     throw v0
 
-    .line 156
-    :pswitch_9
-    move-object v0, v3
-
-    move-object v10, v4
-
+    .line 175
+    :pswitch_d
     const-string v7, ""
 
-    const/4 v8, 0x0
+    const/4 v0, 0x0
 
     move-object/from16 v1, p0
 
-    move-object v3, v15
+    move-object v2, v4
 
-    move-object v4, v0
+    move-object v3, v5
+
+    move-object v4, v8
 
     move-object v5, v10
 
     move-object/from16 v6, p3
+
+    move v8, v0
 
     invoke-direct/range {v1 .. v8}, Ltt/xinjian/cn/ProjectFiles;->relocate(Ljava/io/File;Ljava/io/File;Lorg/json/JSONObject;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Z)Z
 
@@ -3346,29 +3837,25 @@
 
     return-object v0
 
-    .line 151
-    :pswitch_a
-    move-object v0, v3
-
-    move-object v10, v4
-
+    .line 170
+    :pswitch_e
     invoke-virtual {v10}, Ljava/io/File;->isFile()Z
 
-    move-result v3
+    move-result v0
 
-    if-eqz v3, :cond_c
+    if-eqz v0, :cond_f
 
-    .line 152
-    invoke-virtual {v0, v1, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+    .line 171
+    invoke-virtual {v8, v1, v6}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
 
-    .line 153
-    invoke-static {v2, v0}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+    .line 172
+    invoke-static {v4, v8}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
 
-    .line 154
-    return-object v13
+    .line 173
+    return-object v16
 
-    .line 151
-    :cond_c
+    .line 170
+    :cond_f
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u5165\u53e3\u5fc5\u987b\u662f\u5de5\u7a0b\u4e2d\u7684\u6587\u4ef6\u3002"
@@ -3377,60 +3864,58 @@
 
     throw v0
 
-    .line 143
-    :pswitch_b
-    move-object v10, v4
-
+    .line 162
+    :pswitch_f
     invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->length()I
 
     move-result v0
 
     const v1, 0x6000400
 
-    if-gt v0, v1, :cond_f
+    if-gt v0, v1, :cond_12
 
-    .line 144
+    .line 163
     new-instance v0, Lorg/json/JSONObject;
 
     invoke-direct {v0, v7}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    .line 145
+    .line 164
     const-string v1, "text"
 
     invoke-virtual {v0, v1}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v1
 
-    .line 146
-    invoke-static {v10, v14}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
+    .line 165
+    invoke-static {v10, v12}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
 
-    move-result-object v3
+    move-result-object v2
 
-    .line 147
-    invoke-virtual {v3, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    .line 166
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v4
+    move-result v3
 
-    if-eqz v4, :cond_d
+    if-eqz v3, :cond_10
 
-    return-object v13
+    return-object v16
 
-    .line 148
-    :cond_d
-    const-string v4, "expected"
+    .line 167
+    :cond_10
+    const-string v3, "expected"
 
-    invoke-virtual {v0, v4}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
+    invoke-virtual {v0, v3}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v0
 
-    invoke-virtual {v3, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_e
+    if-eqz v0, :cond_11
 
-    .line 149
-    invoke-static {v2, v10, v1}, Ltt/xinjian/cn/ProjectFiles;->write(Ljava/io/File;Ljava/io/File;Ljava/lang/String;)Z
+    .line 168
+    invoke-static {v4, v10, v1}, Ltt/xinjian/cn/ProjectFiles;->write(Ljava/io/File;Ljava/io/File;Ljava/lang/String;)Z
 
     move-result v0
 
@@ -3440,8 +3925,8 @@
 
     return-object v0
 
-    .line 148
-    :cond_e
+    .line 167
+    :cond_11
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u78c1\u76d8\u6587\u4ef6\u5df2\u53d8\u5316\u3002"
@@ -3450,8 +3935,8 @@
 
     throw v0
 
-    .line 143
-    :cond_f
+    .line 162
+    :cond_12
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u4fdd\u5b58\u8bf7\u6c42\u8fc7\u5927\u3002"
@@ -3460,11 +3945,9 @@
 
     throw v0
 
-    .line 141
-    :pswitch_c
-    move-object v10, v4
-
-    invoke-static {v2, v10, v7}, Ltt/xinjian/cn/ProjectFiles;->write(Ljava/io/File;Ljava/io/File;Ljava/lang/String;)Z
+    .line 160
+    :pswitch_10
+    invoke-static {v4, v10, v7}, Ltt/xinjian/cn/ProjectFiles;->write(Ljava/io/File;Ljava/io/File;Ljava/lang/String;)Z
 
     move-result v0
 
@@ -3474,41 +3957,39 @@
 
     return-object v0
 
-    .line 133
-    :pswitch_d
-    move-object v10, v4
-
+    .line 152
+    :pswitch_11
     invoke-virtual {v10}, Ljava/io/File;->isFile()Z
 
     move-result v0
 
-    if-eqz v0, :cond_11
+    if-eqz v0, :cond_14
 
     invoke-static/range {p3 .. p3}, Ltt/xinjian/cn/ProjectPreview;->isDocument(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_11
+    if-eqz v0, :cond_14
 
-    .line 135
-    :try_start_0
-    invoke-static {v15}, Ltt/xinjian/cn/ProjectPreview;->freeze(Ljava/io/File;)Ltt/xinjian/cn/ProjectPreview;
+    .line 154
+    :try_start_2
+    invoke-static {v5}, Ltt/xinjian/cn/ProjectPreview;->freeze(Ljava/io/File;)Ltt/xinjian/cn/ProjectPreview;
 
     move-result-object v0
-    :try_end_0
-    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
+    :try_end_2
+    .catch Ljava/io/IOException; {:try_start_2 .. :try_end_2} :catch_2
 
-    .line 136
+    .line 155
     nop
 
-    .line 137
+    .line 156
     invoke-virtual {v0, v6}, Ltt/xinjian/cn/ProjectPreview;->contains(Ljava/lang/String;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_10
+    if-eqz v1, :cond_13
 
-    .line 138
+    .line 157
     iget-object v1, v9, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     new-instance v2, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda3;
@@ -3517,11 +3998,11 @@
 
     invoke-virtual {v1, v2}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
 
-    .line 139
-    return-object v13
+    .line 158
+    return-object v16
 
-    .line 137
-    :cond_10
+    .line 156
+    :cond_13
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u9884\u89c8\u5165\u53e3\u4e0d\u5728\u53ef\u8bbf\u95ee\u7684\u9759\u6001\u8d44\u6e90\u4e2d\u3002"
@@ -3530,8 +4011,8 @@
 
     throw v0
 
-    .line 136
-    :catch_0
+    .line 155
+    :catch_2
     move-exception v0
 
     move-object v1, v0
@@ -3546,8 +4027,8 @@
 
     throw v0
 
-    .line 133
-    :cond_11
+    .line 152
+    :cond_14
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u8bf7\u9009\u62e9\u5de5\u7a0b\u4e2d\u7684 HTML \u6587\u4ef6\u3002"
@@ -3556,60 +4037,58 @@
 
     throw v0
 
-    .line 121
-    :pswitch_e
-    move-object v10, v4
-
+    .line 140
+    :pswitch_12
     invoke-static {v10}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
 
-    .line 122
-    invoke-static {v15, v12}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
+    .line 141
+    invoke-static {v5, v3}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
 
-    .line 123
+    .line 142
     invoke-virtual/range {p4 .. p4}, Ljava/lang/String;->length()I
 
     move-result v0
 
     const v1, 0x55555a
 
-    if-gt v0, v1, :cond_14
+    if-gt v0, v1, :cond_17
 
-    .line 124
-    invoke-static {v7, v11}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B
+    .line 143
+    invoke-static {v7, v15}, Landroid/util/Base64;->decode(Ljava/lang/String;I)[B
 
     move-result-object v0
 
-    .line 125
+    .line 144
     array-length v1, v0
 
-    const/high16 v3, 0x400000
+    const/high16 v2, 0x400000
 
-    if-gt v1, v3, :cond_13
+    if-gt v1, v2, :cond_16
 
     invoke-virtual {v10}, Ljava/io/File;->exists()Z
 
     move-result v1
 
-    if-nez v1, :cond_13
+    if-nez v1, :cond_16
 
-    .line 126
+    .line 145
     const-string v1, ".import-"
 
-    const-string v3, ".tmp"
+    const-string v2, ".tmp"
 
-    invoke-static {v1, v3, v2}, Ljava/io/File;->createTempFile(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;
+    invoke-static {v1, v2, v4}, Ljava/io/File;->createTempFile(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;
 
     move-result-object v1
 
-    .line 128
-    :try_start_1
+    .line 147
+    :try_start_3
     new-instance v2, Ljava/io/FileOutputStream;
 
     invoke-direct {v2, v1}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
-    :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_2
+    :try_end_3
+    .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    :try_start_2
+    :try_start_4
     invoke-virtual {v2, v0}, Ljava/io/FileOutputStream;->write([B)V
 
     invoke-virtual {v2}, Ljava/io/FileOutputStream;->getFD()Ljava/io/FileDescriptor;
@@ -3617,65 +4096,65 @@
     move-result-object v0
 
     invoke-virtual {v0}, Ljava/io/FileDescriptor;->sync()V
-    :try_end_2
-    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+    :try_end_4
+    .catchall {:try_start_4 .. :try_end_4} :catchall_0
 
-    :try_start_3
+    :try_start_5
     invoke-virtual {v2}, Ljava/io/FileOutputStream;->close()V
 
-    .line 129
+    .line 148
     invoke-virtual {v1, v10}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result v0
-    :try_end_3
-    .catchall {:try_start_3 .. :try_end_3} :catchall_2
+    :try_end_5
+    .catchall {:try_start_5 .. :try_end_5} :catchall_2
 
-    if-eqz v0, :cond_12
+    if-eqz v0, :cond_15
 
-    .line 130
+    .line 149
     invoke-virtual {v1}, Ljava/io/File;->delete()Z
 
-    .line 131
-    return-object v13
+    .line 150
+    return-object v16
 
-    .line 129
-    :cond_12
-    :try_start_4
+    .line 148
+    :cond_15
+    :try_start_6
     new-instance v0, Ljava/io/IOException;
 
     invoke-direct {v0}, Ljava/io/IOException;-><init>()V
 
     throw v0
-    :try_end_4
-    .catchall {:try_start_4 .. :try_end_4} :catchall_2
+    :try_end_6
+    .catchall {:try_start_6 .. :try_end_6} :catchall_2
 
-    .line 128
+    .line 147
     :catchall_0
     move-exception v0
 
     move-object v3, v0
 
-    :try_start_5
+    :try_start_7
     invoke-virtual {v2}, Ljava/io/FileOutputStream;->close()V
-    :try_end_5
-    .catchall {:try_start_5 .. :try_end_5} :catchall_1
+    :try_end_7
+    .catchall {:try_start_7 .. :try_end_7} :catchall_1
 
-    goto :goto_4
+    goto :goto_5
 
     :catchall_1
     move-exception v0
 
     move-object v2, v0
 
-    :try_start_6
+    :try_start_8
     invoke-virtual {v3, v2}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
-    :goto_4
+    :goto_5
     throw v3
-    :try_end_6
-    .catchall {:try_start_6 .. :try_end_6} :catchall_2
+    :try_end_8
+    .catchall {:try_start_8 .. :try_end_8} :catchall_2
 
-    .line 130
+    .line 149
     :catchall_2
     move-exception v0
 
@@ -3683,8 +4162,8 @@
 
     throw v0
 
-    .line 125
-    :cond_13
+    .line 144
+    :cond_16
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u6587\u4ef6\u8fc7\u5927\u6216\u76ee\u6807\u5df2\u5b58\u5728\u3002"
@@ -3693,8 +4172,8 @@
 
     throw v0
 
-    .line 123
-    :cond_14
+    .line 142
+    :cond_17
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u5bfc\u5165\u6587\u4ef6\u6700\u591a 4 MiB\u3002"
@@ -3703,101 +4182,99 @@
 
     throw v0
 
-    .line 115
-    :pswitch_f
-    move-object v0, v4
+    .line 134
+    :pswitch_13
+    invoke-virtual {v10}, Ljava/io/File;->isFile()Z
 
-    invoke-virtual {v0}, Ljava/io/File;->isFile()Z
+    move-result v0
 
-    move-result v1
+    if-eqz v0, :cond_18
 
-    if-eqz v1, :cond_15
+    invoke-virtual {v10}, Ljava/io/File;->length()J
 
-    invoke-virtual {v0}, Ljava/io/File;->length()J
+    move-result-wide v0
 
-    move-result-wide v1
+    const-wide/32 v2, 0x800000
 
-    const-wide/32 v3, 0x800000
+    cmp-long v4, v0, v2
 
-    cmp-long v5, v1, v3
+    if-gtz v4, :cond_18
 
-    if-gtz v5, :cond_15
-
-    .line 116
+    .line 135
     new-instance v1, Ljava/io/FileInputStream;
 
-    invoke-direct {v1, v0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
+    invoke-direct {v1, v10}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
 
-    :try_start_7
-    new-instance v2, Ljava/io/ByteArrayOutputStream;
-
-    invoke-direct {v2}, Ljava/io/ByteArrayOutputStream;-><init>()V
-    :try_end_7
-    .catchall {:try_start_7 .. :try_end_7} :catchall_5
-
-    .line 117
-    :try_start_8
-    invoke-static {v1, v2, v3, v4}, Ltt/xinjian/cn/ProjectFiles;->transfer(Ljava/io/InputStream;Ljava/io/OutputStream;J)J
-
-    .line 118
-    invoke-virtual {v2}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B
-
-    move-result-object v0
-
-    invoke-static {v0, v10}, Landroid/util/Base64;->encodeToString([BI)Ljava/lang/String;
-
-    move-result-object v0
-    :try_end_8
-    .catchall {:try_start_8 .. :try_end_8} :catchall_3
-
-    .line 119
     :try_start_9
-    invoke-virtual {v2}, Ljava/io/ByteArrayOutputStream;->close()V
+    new-instance v4, Ljava/io/ByteArrayOutputStream;
+
+    invoke-direct {v4}, Ljava/io/ByteArrayOutputStream;-><init>()V
     :try_end_9
     .catchall {:try_start_9 .. :try_end_9} :catchall_5
 
+    .line 136
+    :try_start_a
+    invoke-static {v1, v4, v2, v3}, Ltt/xinjian/cn/ProjectFiles;->transfer(Ljava/io/InputStream;Ljava/io/OutputStream;J)J
+
+    .line 137
+    invoke-virtual {v4}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B
+
+    move-result-object v0
+
+    invoke-static {v0, v14}, Landroid/util/Base64;->encodeToString([BI)Ljava/lang/String;
+
+    move-result-object v0
+    :try_end_a
+    .catchall {:try_start_a .. :try_end_a} :catchall_3
+
+    .line 138
+    :try_start_b
+    invoke-virtual {v4}, Ljava/io/ByteArrayOutputStream;->close()V
+    :try_end_b
+    .catchall {:try_start_b .. :try_end_b} :catchall_5
+
     invoke-virtual {v1}, Ljava/io/FileInputStream;->close()V
 
-    .line 118
+    .line 137
     return-object v0
 
-    .line 116
+    .line 135
     :catchall_3
-    move-exception v0
-
-    move-object v3, v0
-
-    :try_start_a
-    invoke-virtual {v2}, Ljava/io/ByteArrayOutputStream;->close()V
-    :try_end_a
-    .catchall {:try_start_a .. :try_end_a} :catchall_4
-
-    goto :goto_5
-
-    :catchall_4
     move-exception v0
 
     move-object v2, v0
 
-    :try_start_b
-    invoke-virtual {v3, v2}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
+    :try_start_c
+    invoke-virtual {v4}, Ljava/io/ByteArrayOutputStream;->close()V
+    :try_end_c
+    .catchall {:try_start_c .. :try_end_c} :catchall_4
 
-    :goto_5
-    throw v3
-    :try_end_b
-    .catchall {:try_start_b .. :try_end_b} :catchall_5
+    goto :goto_6
+
+    :catchall_4
+    move-exception v0
+
+    move-object v3, v0
+
+    :try_start_d
+    invoke-virtual {v2, v3}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
+
+    :goto_6
+    throw v2
+    :try_end_d
+    .catchall {:try_start_d .. :try_end_d} :catchall_5
 
     :catchall_5
     move-exception v0
 
     move-object v2, v0
 
-    :try_start_c
+    :try_start_e
     invoke-virtual {v1}, Ljava/io/FileInputStream;->close()V
-    :try_end_c
-    .catchall {:try_start_c .. :try_end_c} :catchall_6
+    :try_end_e
+    .catchall {:try_start_e .. :try_end_e} :catchall_6
 
-    goto :goto_6
+    goto :goto_7
 
     :catchall_6
     move-exception v0
@@ -3806,11 +4283,11 @@
 
     invoke-virtual {v2, v1}, Ljava/lang/Throwable;->addSuppressed(Ljava/lang/Throwable;)V
 
-    :goto_6
+    :goto_7
     throw v2
 
-    .line 115
-    :cond_15
+    .line 134
+    :cond_18
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u8fd0\u884c\u5feb\u7167\u5355\u4e2a\u6587\u4ef6\u6700\u5927\u4e3a 8 MiB\u3002"
@@ -3819,26 +4296,24 @@
 
     throw v0
 
-    .line 111
-    :pswitch_10
-    move-object v0, v4
-
-    invoke-static {v0, v14}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
+    .line 130
+    :pswitch_14
+    invoke-static {v10, v12}, Ltt/xinjian/cn/ProjectFiles;->text(Ljava/io/File;I)Ljava/lang/String;
 
     move-result-object v0
 
-    .line 112
-    invoke-virtual {v0, v11}, Ljava/lang/String;->indexOf(I)I
+    .line 131
+    invoke-virtual {v0, v15}, Ljava/lang/String;->indexOf(I)I
 
     move-result v1
 
-    if-gez v1, :cond_16
+    if-gez v1, :cond_19
 
-    .line 113
+    .line 132
     return-object v0
 
-    .line 112
-    :cond_16
+    .line 131
+    :cond_19
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
     const-string v1, "\u8fd9\u4e2a\u6587\u4ef6\u542b\u6709\u4e8c\u8fdb\u5236\u5185\u5bb9\uff0c\u53ef\u4ee5\u968f\u5de5\u7a0b\u539f\u6837\u5bfc\u51fa\u3002"
@@ -3847,70 +4322,80 @@
 
     throw v0
 
-    .line 106
-    :pswitch_11
-    move-object v0, v4
+    .line 125
+    :pswitch_15
+    invoke-static {v10}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
 
-    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
+    .line 126
+    invoke-static {v5, v3}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
 
-    .line 107
-    invoke-static {v15, v12}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
-
-    .line 108
-    invoke-virtual {v0}, Ljava/io/File;->createNewFile()Z
+    .line 127
+    invoke-virtual {v10}, Ljava/io/File;->createNewFile()Z
 
     move-result v0
 
-    if-eqz v0, :cond_17
+    if-eqz v0, :cond_1a
 
-    .line 109
-    return-object v13
+    .line 128
+    return-object v16
 
-    .line 108
-    :cond_17
+    .line 127
+    :cond_1a
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
-    invoke-direct {v0, v8}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+    invoke-direct {v0, v11}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
 
     throw v0
 
-    .line 102
-    :pswitch_12
-    move-object v0, v4
+    .line 121
+    :pswitch_16
+    invoke-static {v10}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
 
-    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->requireParent(Ljava/io/File;)V
+    .line 122
+    invoke-static {v5, v3}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
 
-    .line 103
-    invoke-static {v15, v12}, Ltt/xinjian/cn/ProjectFiles;->requireRoom(Ljava/io/File;I)V
-
-    .line 104
-    invoke-virtual {v0}, Ljava/io/File;->mkdir()Z
+    .line 123
+    invoke-virtual {v10}, Ljava/io/File;->mkdir()Z
 
     move-result v0
 
-    if-nez v0, :cond_18
+    if-nez v0, :cond_1b
 
-    invoke-static {v8}, Ltt/xinjian/cn/ProjectFiles;->fail(Ljava/lang/String;)Z
+    invoke-static {v11}, Ltt/xinjian/cn/ProjectFiles;->fail(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_19
+    if-eqz v0, :cond_1c
 
-    :cond_18
-    const/4 v11, 0x1
+    :cond_1b
+    const/4 v15, 0x1
 
-    :cond_19
-    invoke-static {v11}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+    :cond_1c
+    invoke-static {v15}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
 
     move-result-object v0
 
     return-object v0
 
+    .line 84
+    :cond_1d
+    new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
+
+    const-string v1, "\u5de5\u7a0b\u6b63\u5728\u6267\u884c Git \u64cd\u4f5c\uff0c\u8bf7\u7a0d\u5019\u3002"
+
+    invoke-direct {v0, v1}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw v0
+
     :sswitch_data_0
     .sparse-switch
-        -0x509a5f04 -> :sswitch_6
-        -0x17c7ea6a -> :sswitch_5
-        0x32b09e -> :sswitch_4
+        -0x509a5f04 -> :sswitch_a
+        -0x4ce9fb14 -> :sswitch_9
+        -0x17c7ea6a -> :sswitch_8
+        0x32b09e -> :sswitch_7
+        0x25762b1 -> :sswitch_6
+        0x2741c717 -> :sswitch_5
+        0x48c157b0 -> :sswitch_4
         0x55ef9404 -> :sswitch_3
         0x55ff3dc8 -> :sswitch_2
         0x69827e7f -> :sswitch_1
@@ -3919,6 +4404,10 @@
 
     :pswitch_data_0
     .packed-switch 0x0
+        :pswitch_a
+        :pswitch_9
+        :pswitch_8
+        :pswitch_7
         :pswitch_6
         :pswitch_5
         :pswitch_4
@@ -3930,22 +4419,26 @@
 
     :sswitch_data_1
     .sparse-switch
-        -0x4f997a55 -> :sswitch_12
-        -0x12f71c38 -> :sswitch_11
-        0x2eaf75 -> :sswitch_10
-        0x3305ee -> :sswitch_f
-        0x333bd1 -> :sswitch_e
-        0x355996 -> :sswitch_d
-        0x59dc06b -> :sswitch_c
-        0x5c30872 -> :sswitch_b
-        0x6322a2f -> :sswitch_a
-        0x6c257df -> :sswitch_9
-        0x1e91b3b7 -> :sswitch_8
-        0x55e8064b -> :sswitch_7
+        -0x4f997a55 -> :sswitch_16
+        -0x12f71c38 -> :sswitch_15
+        0x2eaf75 -> :sswitch_14
+        0x3305ee -> :sswitch_13
+        0x333bd1 -> :sswitch_12
+        0x355996 -> :sswitch_11
+        0x59dc06b -> :sswitch_10
+        0x5c30872 -> :sswitch_f
+        0x6322a2f -> :sswitch_e
+        0x6c257df -> :sswitch_d
+        0x1e91b3b7 -> :sswitch_c
+        0x55e8064b -> :sswitch_b
     .end sparse-switch
 
     :pswitch_data_1
     .packed-switch 0x0
+        :pswitch_16
+        :pswitch_15
+        :pswitch_14
+        :pswitch_13
         :pswitch_12
         :pswitch_11
         :pswitch_10
@@ -3954,10 +4447,6 @@
         :pswitch_d
         :pswitch_c
         :pswitch_b
-        :pswitch_a
-        :pswitch_9
-        :pswitch_8
-        :pswitch_7
     .end packed-switch
 .end method
 
@@ -3969,7 +4458,7 @@
         }
     .end annotation
 
-    .line 314
+    .line 385
     new-instance v0, Landroid/util/AtomicFile;
 
     new-instance v1, Ljava/io/File;
@@ -3980,12 +4469,12 @@
 
     invoke-direct {v0, v1}, Landroid/util/AtomicFile;-><init>(Ljava/io/File;)V
 
-    .line 315
+    .line 386
     invoke-virtual {v0}, Landroid/util/AtomicFile;->startWrite()Ljava/io/FileOutputStream;
 
     move-result-object p0
 
-    .line 317
+    .line 388
     :try_start_0
     invoke-virtual {p1}, Lorg/json/JSONObject;->toString()Ljava/lang/String;
 
@@ -3999,18 +4488,18 @@
 
     invoke-virtual {p0, p1}, Ljava/io/FileOutputStream;->write([B)V
 
-    .line 318
+    .line 389
     invoke-virtual {v0, p0}, Landroid/util/AtomicFile;->finishWrite(Ljava/io/FileOutputStream;)V
     :try_end_0
     .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 319
+    .line 390
     nop
 
-    .line 320
+    .line 391
     return-void
 
-    .line 319
+    .line 390
     :catch_0
     move-exception p1
 
@@ -4027,14 +4516,14 @@
         }
     .end annotation
 
-    .line 215
+    .line 249
     const-string v0, "files"
 
     invoke-virtual {p1, v0}, Lorg/json/JSONObject;->getJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
 
     move-result-object v0
 
-    .line 216
+    .line 250
     invoke-virtual {v0}, Lorg/json/JSONArray;->length()I
 
     move-result v1
@@ -4043,12 +4532,12 @@
 
     if-gt v1, v2, :cond_4
 
-    .line 217
+    .line 251
     new-instance v1, Ljava/util/HashMap;
 
     invoke-direct {v1}, Ljava/util/HashMap;-><init>()V
 
-    .line 218
+    .line 252
     const/4 v2, 0x0
 
     :goto_0
@@ -4058,46 +4547,46 @@
 
     if-ge v2, v3, :cond_1
 
-    .line 219
+    .line 253
     invoke-virtual {v0, v2}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v3
 
-    .line 220
+    .line 254
     const-string v4, "path"
 
     invoke-virtual {v3, v4}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v4
 
-    .line 221
+    .line 255
     invoke-static {p0, v4}, Ltt/xinjian/cn/ProjectFiles;->resolve(Ljava/io/File;Ljava/lang/String;)Ljava/io/File;
 
     move-result-object v5
 
-    .line 222
+    .line 256
     invoke-static {v1, v4}, Ltt/xinjian/cn/ProjectFiles;->rejectCaseConflict(Ljava/util/Map;Ljava/lang/String;)V
 
-    .line 223
+    .line 257
     invoke-virtual {v5}, Ljava/io/File;->getParentFile()Ljava/io/File;
 
     move-result-object v4
 
     invoke-static {v4}, Ltt/xinjian/cn/ProjectFiles;->directory(Ljava/io/File;)V
 
-    .line 224
+    .line 258
     invoke-virtual {v5}, Ljava/io/File;->exists()Z
 
     move-result v4
 
     if-nez v4, :cond_0
 
-    .line 225
+    .line 259
     new-instance v4, Ljava/io/FileOutputStream;
 
     invoke-direct {v4, v5}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
 
-    .line 226
+    .line 260
     :try_start_0
     const-string v5, "text"
 
@@ -4115,15 +4604,15 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 227
+    .line 261
     invoke-virtual {v4}, Ljava/io/FileOutputStream;->close()V
 
-    .line 218
+    .line 252
     add-int/lit8 v2, v2, 0x1
 
     goto :goto_0
 
-    .line 225
+    .line 259
     :catchall_0
     move-exception p0
 
@@ -4142,7 +4631,7 @@
     :goto_1
     throw p0
 
-    .line 224
+    .line 258
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4152,7 +4641,7 @@
 
     throw p0
 
-    .line 229
+    .line 263
     :cond_1
     const-string v0, "entry"
 
@@ -4160,7 +4649,7 @@
 
     move-result-object p1
 
-    .line 230
+    .line 264
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 
     move-result v0
@@ -4188,12 +4677,12 @@
 
     throw p0
 
-    .line 231
+    .line 265
     :cond_3
     :goto_2
     return-object p1
 
-    .line 216
+    .line 250
     :cond_4
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4212,7 +4701,7 @@
         }
     .end annotation
 
-    .line 464
+    .line 545
     invoke-virtual {p0}, Ljava/io/RandomAccessFile;->readShort()S
 
     move-result p0
@@ -4236,14 +4725,14 @@
         }
     .end annotation
 
-    .line 293
+    .line 364
     invoke-virtual {p0}, Ljava/io/File;->isFile()Z
 
     move-result v0
 
     if-eqz v0, :cond_0
 
-    .line 294
+    .line 365
     new-instance v0, Ljava/io/FileInputStream;
 
     invoke-direct {v0, p0}, Ljava/io/FileInputStream;-><init>(Ljava/io/File;)V
@@ -4255,7 +4744,7 @@
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_2
 
-    .line 295
+    .line 366
     int-to-long v1, p1
 
     :try_start_1
@@ -4263,7 +4752,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 297
+    .line 368
     :try_start_2
     sget-object p1, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
 
@@ -4279,7 +4768,7 @@
 
     sget-object v1, Ljava/nio/charset/CodingErrorAction;->REPORT:Ljava/nio/charset/CodingErrorAction;
 
-    .line 298
+    .line 369
     invoke-virtual {p1, v1}, Ljava/nio/charset/CharsetDecoder;->onUnmappableCharacter(Ljava/nio/charset/CodingErrorAction;)Ljava/nio/charset/CharsetDecoder;
 
     move-result-object p1
@@ -4303,7 +4792,7 @@
     .catch Ljava/nio/charset/CharacterCodingException; {:try_start_2 .. :try_end_2} :catch_0
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 302
+    .line 373
     :try_start_3
     invoke-virtual {p0}, Ljava/io/ByteArrayOutputStream;->close()V
     :try_end_3
@@ -4311,14 +4800,14 @@
 
     invoke-virtual {v0}, Ljava/io/FileInputStream;->close()V
 
-    .line 297
+    .line 368
     return-object p1
 
-    .line 299
+    .line 370
     :catch_0
     move-exception p1
 
-    .line 300
+    .line 371
     :try_start_4
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4330,7 +4819,7 @@
     :try_end_4
     .catchall {:try_start_4 .. :try_end_4} :catchall_0
 
-    .line 294
+    .line 365
     :catchall_0
     move-exception p1
 
@@ -4370,7 +4859,7 @@
     :goto_1
     throw p0
 
-    .line 293
+    .line 364
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4384,7 +4873,7 @@
 .method private tokenMatches(Ljava/lang/String;)Z
     .locals 1
 
-    .line 420
+    .line 501
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
 
     if-eqz v0, :cond_0
@@ -4420,15 +4909,15 @@
         }
     .end annotation
 
-    .line 570
+    .line 651
     const/16 v0, 0x2000
 
     new-array v0, v0, [B
 
-    .line 571
+    .line 652
     const-wide/16 v1, 0x0
 
-    .line 572
+    .line 653
     :goto_0
     invoke-virtual {p0, v0}, Ljava/io/InputStream;->read([B)I
 
@@ -4438,24 +4927,24 @@
 
     if-eq v3, v4, :cond_1
 
-    .line 573
+    .line 654
     int-to-long v4, v3
 
     add-long/2addr v1, v4
 
-    .line 574
+    .line 655
     cmp-long v4, v1, p2
 
     if-gtz v4, :cond_0
 
-    .line 575
+    .line 656
     const/4 v4, 0x0
 
     invoke-virtual {p1, v0, v4, v3}, Ljava/io/OutputStream;->write([BII)V
 
     goto :goto_0
 
-    .line 574
+    .line 655
     :cond_0
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4465,7 +4954,7 @@
 
     throw p0
 
-    .line 577
+    .line 658
     :cond_1
     return-wide v1
 .end method
@@ -4478,17 +4967,17 @@
         }
     .end annotation
 
-    .line 323
+    .line 394
     new-instance v0, Lorg/json/JSONArray;
 
     invoke-direct {v0}, Lorg/json/JSONArray;-><init>()V
 
-    .line 324
+    .line 395
     const-string v1, ""
 
     invoke-static {p0, v1, v0}, Ltt/xinjian/cn/ProjectFiles;->collect(Ljava/io/File;Ljava/lang/String;Lorg/json/JSONArray;)V
 
-    .line 325
+    .line 396
     return-object v0
 .end method
 
@@ -4500,15 +4989,15 @@
         }
     .end annotation
 
-    .line 189
+    .line 223
     invoke-static {p1}, Ltt/xinjian/cn/ProjectFiles;->component(Ljava/lang/String;)V
 
-    .line 190
+    .line 224
     invoke-direct {p0}, Ltt/xinjian/cn/ProjectFiles;->list()Lorg/json/JSONArray;
 
     move-result-object v0
 
-    .line 191
+    .line 225
     const/4 v1, 0x0
 
     :goto_0
@@ -4518,12 +5007,12 @@
 
     if-ge v1, v2, :cond_2
 
-    .line 192
+    .line 226
     invoke-virtual {v0, v1}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v2
 
-    .line 193
+    .line 227
     const-string v3, "id"
 
     invoke-virtual {v2, v3}, Lorg/json/JSONObject;->getString(Ljava/lang/String;)Ljava/lang/String;
@@ -4550,7 +5039,7 @@
 
     goto :goto_1
 
-    .line 194
+    .line 228
     :cond_0
     new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4560,14 +5049,14 @@
 
     throw p1
 
-    .line 191
+    .line 225
     :cond_1
     :goto_1
     add-int/lit8 v1, v1, 0x1
 
     goto :goto_0
 
-    .line 197
+    .line 231
     :cond_2
     return-void
 .end method
@@ -4580,28 +5069,28 @@
         }
     .end annotation
 
-    .line 426
+    .line 507
     move-object/from16 v0, p0
 
     move-object/from16 v1, p1
 
-    .line 427
+    .line 508
     nop
 
-    .line 428
+    .line 509
     nop
 
-    .line 429
+    .line 510
     new-instance v2, Ljava/util/HashSet;
 
     invoke-direct {v2}, Ljava/util/HashSet;-><init>()V
 
-    .line 430
+    .line 511
     new-instance v3, Ljava/util/HashMap;
 
     invoke-direct {v3}, Ljava/util/HashMap;-><init>()V
 
-    .line 432
+    .line 513
     new-instance v4, Ljava/util/zip/ZipFile;
 
     invoke-direct {v4, v0}, Ljava/util/zip/ZipFile;-><init>(Ljava/io/File;)V
@@ -4615,17 +5104,17 @@
 
     invoke-virtual {v4}, Ljava/util/zip/ZipFile;->close()V
 
-    .line 433
+    .line 514
     const-string v4, "ZIP \u5185\u6709\u8fc7\u591a\u6587\u4ef6\u3002"
 
     const/16 v6, 0x1001
 
     if-gt v5, v6, :cond_9
 
-    .line 434
+    .line 515
     invoke-static {v0, v5}, Ltt/xinjian/cn/ProjectFiles;->rejectZipLinks(Ljava/io/File;I)V
 
-    .line 435
+    .line 516
     new-instance v7, Ljava/util/zip/ZipInputStream;
 
     new-instance v8, Ljava/io/BufferedInputStream;
@@ -4648,7 +5137,7 @@
 
     const-wide/16 v13, 0x0
 
-    .line 436
+    .line 517
     :goto_0
     :try_start_1
     invoke-virtual {v7}, Ljava/util/zip/ZipInputStream;->getNextEntry()Ljava/util/zip/ZipEntry;
@@ -4657,12 +5146,12 @@
 
     if-eqz v15, :cond_6
 
-    .line 437
+    .line 518
     invoke-virtual {v15}, Ljava/util/zip/ZipEntry;->getName()Ljava/lang/String;
 
     move-result-object v8
 
-    .line 438
+    .line 519
     const-string v9, "/"
 
     invoke-virtual {v8, v9}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
@@ -4681,23 +5170,23 @@
 
     move-result-object v8
 
-    .line 439
+    .line 520
     :cond_0
     add-int/lit8 v11, v11, 0x1
 
     if-gt v11, v6, :cond_5
 
-    .line 440
+    .line 521
     invoke-virtual {v2, v8}, Ljava/util/HashSet;->add(Ljava/lang/Object;)Z
 
     move-result v9
 
     if-eqz v9, :cond_4
 
-    .line 441
+    .line 522
     invoke-static {v3, v8}, Ltt/xinjian/cn/ProjectFiles;->rejectCaseConflict(Ljava/util/Map;Ljava/lang/String;)V
 
-    .line 442
+    .line 523
     const-string v9, ".xinjian-project.json"
 
     invoke-virtual {v8, v9}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -4712,17 +5201,17 @@
 
     if-nez v9, :cond_1
 
-    .line 443
+    .line 524
     new-instance v8, Ljava/io/ByteArrayOutputStream;
 
     invoke-direct {v8}, Ljava/io/ByteArrayOutputStream;-><init>()V
 
-    .line 444
+    .line 525
     const-wide/16 v0, 0x4000
 
     invoke-static {v7, v8, v0, v1}, Ltt/xinjian/cn/ProjectFiles;->transfer(Ljava/io/InputStream;Ljava/io/OutputStream;J)J
 
-    .line 445
+    .line 526
     new-instance v0, Lorg/json/JSONObject;
 
     new-instance v1, Ljava/lang/String;
@@ -4743,12 +5232,12 @@
 
     move-result-object v12
 
-    .line 446
+    .line 527
     move-object/from16 v0, p1
 
     goto :goto_1
 
-    .line 447
+    .line 528
     :cond_1
     move-object/from16 v0, p1
 
@@ -4756,7 +5245,7 @@
 
     move-result-object v1
 
-    .line 448
+    .line 529
     invoke-virtual {v15}, Ljava/util/zip/ZipEntry;->isDirectory()Z
 
     move-result v8
@@ -4775,7 +5264,7 @@
 
     goto :goto_1
 
-    .line 450
+    .line 531
     :cond_2
     const-wide/16 v8, 0x0
 
@@ -4785,14 +5274,14 @@
 
     invoke-static {v15}, Ltt/xinjian/cn/ProjectFiles;->directory(Ljava/io/File;)V
 
-    .line 451
+    .line 532
     invoke-virtual {v1}, Ljava/io/File;->exists()Z
 
     move-result v15
 
     if-nez v15, :cond_3
 
-    .line 452
+    .line 533
     new-instance v15, Ljava/io/FileOutputStream;
 
     invoke-direct {v15, v1}, Ljava/io/FileOutputStream;-><init>(Ljava/io/File;)V
@@ -4815,20 +5304,20 @@
     :try_start_3
     invoke-virtual {v15}, Ljava/io/OutputStream;->close()V
 
-    .line 455
+    .line 536
     :goto_1
     invoke-virtual {v7}, Ljava/util/zip/ZipInputStream;->closeEntry()V
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 456
+    .line 537
     move-object v1, v0
 
     const/4 v0, 0x0
 
     goto/16 :goto_0
 
-    .line 452
+    .line 533
     :catchall_0
     move-exception v0
 
@@ -4852,7 +5341,7 @@
     :goto_2
     throw v1
 
-    .line 451
+    .line 532
     :cond_3
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4862,7 +5351,7 @@
 
     throw v0
 
-    .line 440
+    .line 521
     :cond_4
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4872,7 +5361,7 @@
 
     throw v0
 
-    .line 439
+    .line 520
     :cond_5
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4882,19 +5371,19 @@
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_2
 
-    .line 457
+    .line 538
     :cond_6
     move-object v0, v1
 
     invoke-virtual {v7}, Ljava/util/zip/ZipInputStream;->close()V
 
-    .line 458
+    .line 539
     if-ne v5, v11, :cond_8
 
-    .line 459
+    .line 540
     invoke-static/range {p1 .. p1}, Ltt/xinjian/cn/ProjectFiles;->tree(Ljava/io/File;)Lorg/json/JSONArray;
 
-    .line 460
+    .line 541
     invoke-virtual {v12}, Ljava/lang/String;->isEmpty()Z
 
     move-result v1
@@ -4916,7 +5405,7 @@
     :cond_7
     return-object v10
 
-    .line 458
+    .line 539
     :cond_8
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4926,7 +5415,7 @@
 
     throw v0
 
-    .line 435
+    .line 516
     :catchall_2
     move-exception v0
 
@@ -4949,7 +5438,7 @@
     :goto_3
     throw v1
 
-    .line 433
+    .line 514
     :cond_9
     new-instance v0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -4957,7 +5446,7 @@
 
     throw v0
 
-    .line 432
+    .line 513
     :catchall_4
     move-exception v0
 
@@ -4981,7 +5470,7 @@
     throw v1
 .end method
 
-.method private static validatePath(Ljava/lang/String;)V
+.method static validatePath(Ljava/lang/String;)V
     .locals 3
     .annotation system Ldalvik/annotation/Throws;
         value = {
@@ -4989,7 +5478,7 @@
         }
     .end annotation
 
-    .line 269
+    .line 340
     invoke-virtual {p0}, Ljava/lang/String;->length()I
 
     move-result v0
@@ -5006,7 +5495,7 @@
 
     if-nez v0, :cond_2
 
-    .line 270
+    .line 341
     const-string v0, "/"
 
     const/4 v1, -0x1
@@ -5015,14 +5504,14 @@
 
     move-result-object p0
 
-    .line 271
+    .line 342
     array-length v0, p0
 
     const/16 v1, 0x20
 
     if-gt v0, v1, :cond_1
 
-    .line 272
+    .line 343
     array-length v0, p0
 
     const/4 v1, 0x0
@@ -5038,11 +5527,11 @@
 
     goto :goto_0
 
-    .line 273
+    .line 344
     :cond_0
     return-void
 
-    .line 271
+    .line 342
     :cond_1
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -5052,7 +5541,7 @@
 
     throw p0
 
-    .line 269
+    .line 340
     :cond_2
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -5071,28 +5560,28 @@
         }
     .end annotation
 
-    .line 177
+    .line 211
     invoke-virtual {p1}, Ljava/io/File;->isFile()Z
 
     move-result v0
 
     if-eqz v0, :cond_2
 
-    .line 178
+    .line 212
     sget-object v0, Ljava/nio/charset/StandardCharsets;->UTF_8:Ljava/nio/charset/Charset;
 
     invoke-virtual {p2, v0}, Ljava/lang/String;->getBytes(Ljava/nio/charset/Charset;)[B
 
     move-result-object p2
 
-    .line 179
+    .line 213
     array-length v0, p2
 
     const/high16 v1, 0x800000
 
     if-gt v0, v1, :cond_1
 
-    .line 180
+    .line 214
     const-string v0, ".write-"
 
     const-string v1, ".tmp"
@@ -5101,7 +5590,7 @@
 
     move-result-object p0
 
-    .line 182
+    .line 216
     :try_start_0
     new-instance v0, Ljava/io/FileOutputStream;
 
@@ -5123,7 +5612,7 @@
     :try_start_2
     invoke-virtual {v0}, Ljava/io/FileOutputStream;->close()V
 
-    .line 183
+    .line 217
     invoke-virtual {p0, p1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
 
     move-result p1
@@ -5132,15 +5621,15 @@
 
     if-eqz p1, :cond_0
 
-    .line 184
+    .line 218
     invoke-virtual {p0}, Ljava/io/File;->delete()Z
 
-    .line 185
+    .line 219
     const/4 p0, 0x1
 
     return p0
 
-    .line 183
+    .line 217
     :cond_0
     :try_start_3
     new-instance p1, Ljava/io/IOException;
@@ -5151,7 +5640,7 @@
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_2
 
-    .line 182
+    .line 216
     :catchall_0
     move-exception p1
 
@@ -5173,7 +5662,7 @@
     :try_end_5
     .catchall {:try_start_5 .. :try_end_5} :catchall_2
 
-    .line 184
+    .line 218
     :catchall_2
     move-exception p1
 
@@ -5181,7 +5670,7 @@
 
     throw p1
 
-    .line 179
+    .line 213
     :cond_1
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -5191,7 +5680,7 @@
 
     throw p0
 
-    .line 177
+    .line 211
     :cond_2
     new-instance p0, Ltt/xinjian/cn/ProjectFiles$ProjectError;
 
@@ -5204,10 +5693,60 @@
 
 
 # virtual methods
+.method gitFiles(Ljava/lang/String;)Ljava/io/File;
+    .locals 2
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    .line 289
+    new-instance v0, Ljava/io/File;
+
+    invoke-direct {p0, p1}, Ltt/xinjian/cn/ProjectFiles;->project(Ljava/lang/String;)Ljava/io/File;
+
+    move-result-object p1
+
+    const-string v1, "files"
+
+    invoke-direct {v0, p1, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 290
+    invoke-virtual {v0}, Ljava/io/File;->isDirectory()Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    invoke-static {v0}, Ltt/xinjian/cn/ProjectFiles;->direct(Ljava/io/File;)Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    .line 291
+    invoke-virtual {v0}, Ljava/io/File;->getCanonicalFile()Ljava/io/File;
+
+    move-result-object p1
+
+    return-object p1
+
+    .line 290
+    :cond_0
+    new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
+
+    const-string v0, "\u5de5\u7a0b\u76ee\u5f55\u65e0\u6548\u3002"
+
+    invoke-direct {p1, v0}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw p1
+.end method
+
 .method synthetic lambda$export$2$tt-xinjian-cn-ProjectFiles(Ljava/lang/String;)V
     .locals 2
 
-    .line 531
+    .line 612
     new-instance v0, Landroid/content/Intent;
 
     const-string v1, "android.intent.action.CREATE_DOCUMENT"
@@ -5220,7 +5759,7 @@
 
     move-result-object v0
 
-    .line 532
+    .line 613
     const-string v1, "application/zip"
 
     invoke-virtual {v0, v1}, Landroid/content/Intent;->setType(Ljava/lang/String;)Landroid/content/Intent;
@@ -5251,7 +5790,7 @@
 
     move-result-object p1
 
-    .line 533
+    .line 614
     const/16 v0, 0x43a
 
     :try_start_0
@@ -5261,7 +5800,7 @@
     :try_end_0
     .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
 
-    .line 534
+    .line 615
     goto :goto_0
 
     :catch_0
@@ -5273,7 +5812,7 @@
 
     invoke-virtual {p0, v0, p1, v1}, Ltt/xinjian/cn/ProjectFiles;->result(IILandroid/content/Intent;)Z
 
-    .line 535
+    .line 616
     :goto_0
     return-void
 .end method
@@ -5281,7 +5820,7 @@
 .method synthetic lambda$notifyExport$4$tt-xinjian-cn-ProjectFiles(Ljava/lang/String;)V
     .locals 3
 
-    .line 565
+    .line 646
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     invoke-virtual {v0}, Landroid/app/Activity;->isDestroyed()Z
@@ -5324,7 +5863,7 @@
 
     invoke-virtual {v0, p1, v1}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
 
-    .line 566
+    .line 647
     :cond_0
     return-void
 .end method
@@ -5332,10 +5871,10 @@
 .method synthetic lambda$result$3$tt-xinjian-cn-ProjectFiles(Ljava/io/File;Landroid/net/Uri;)V
     .locals 4
 
-    .line 553
+    .line 634
     const-string v0, "error"
 
-    .line 554
+    .line 635
     :try_start_0
     new-instance v1, Ljava/io/FileInputStream;
 
@@ -5359,7 +5898,7 @@
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_2
 
-    .line 555
+    .line 636
     if-eqz p2, :cond_1
 
     const-wide/32 v2, 0x2000000
@@ -5373,7 +5912,7 @@
 
     goto :goto_1
 
-    .line 554
+    .line 635
     :catchall_0
     move-exception v2
 
@@ -5396,11 +5935,11 @@
     :goto_0
     throw v2
 
-    .line 555
+    .line 636
     :cond_1
     move-object v2, v0
 
-    .line 556
+    .line 637
     :goto_1
     if-eqz p2, :cond_2
 
@@ -5415,14 +5954,14 @@
     .catch Ljava/lang/Exception; {:try_start_5 .. :try_end_5} :catch_0
     .catchall {:try_start_5 .. :try_end_5} :catchall_4
 
-    .line 557
+    .line 638
     invoke-virtual {p1}, Ljava/io/File;->delete()Z
 
     move-object v0, v2
 
     goto :goto_3
 
-    .line 554
+    .line 635
     :catchall_2
     move-exception p2
 
@@ -5445,7 +5984,7 @@
     .catch Ljava/lang/Exception; {:try_start_7 .. :try_end_7} :catch_0
     .catchall {:try_start_7 .. :try_end_7} :catchall_4
 
-    .line 557
+    .line 638
     :catchall_4
     move-exception p2
 
@@ -5453,30 +5992,203 @@
 
     throw p2
 
-    .line 556
+    .line 637
     :catch_0
     move-exception p2
 
-    .line 557
+    .line 638
     invoke-virtual {p1}, Ljava/io/File;->delete()Z
 
-    .line 558
+    .line 639
     :goto_3
     invoke-direct {p0, v0}, Ltt/xinjian/cn/ProjectFiles;->notifyExport(Ljava/lang/String;)V
 
-    .line 559
+    .line 640
     return-void
 .end method
 
 .method synthetic lambda$run$0$tt-xinjian-cn-ProjectFiles(Ltt/xinjian/cn/ProjectPreview;Ljava/lang/String;)V
     .locals 1
 
-    .line 138
+    .line 157
     iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->activity:Landroid/app/Activity;
 
     invoke-virtual {p1, v0, p2}, Ltt/xinjian/cn/ProjectPreview;->show(Landroid/app/Activity;Ljava/lang/String;)V
 
     return-void
+.end method
+
+.method declared-synchronized publishClone(Ljava/io/File;Ljava/lang/String;)Lorg/json/JSONObject;
+    .locals 9
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    monitor-enter p0
+
+    .line 302
+    :try_start_0
+    const-string v0, ""
+
+    invoke-direct {p0, p2, v0}, Ltt/xinjian/cn/ProjectFiles;->uniqueName(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 303
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/util/UUID;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 304
+    new-instance v1, Ljava/io/File;
+
+    const-string v2, "files"
+
+    invoke-direct {v1, p1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 305
+    const-string v2, ""
+
+    .line 306
+    const-string v3, "index.html"
+
+    const-string v4, "main.py"
+
+    const-string v5, "main.js"
+
+    const-string v6, "Main.java"
+
+    const-string v7, "main.c"
+
+    const-string v8, "main.cpp"
+
+    filled-new-array/range {v3 .. v8}, [Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-static {v3}, Ljava/util/Arrays;->asList([Ljava/lang/Object;)Ljava/util/List;
+
+    move-result-object v3
+
+    invoke-interface {v3}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+
+    move-result-object v3
+
+    :goto_0
+    invoke-interface {v3}, Ljava/util/Iterator;->hasNext()Z
+
+    move-result v4
+
+    if-eqz v4, :cond_1
+
+    invoke-interface {v3}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+
+    move-result-object v4
+
+    check-cast v4, Ljava/lang/String;
+
+    .line 307
+    new-instance v5, Ljava/io/File;
+
+    invoke-direct {v5, v1, v4}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {v5}, Ljava/io/File;->isFile()Z
+
+    move-result v5
+
+    if-eqz v5, :cond_0
+
+    move-object v2, v4
+
+    goto :goto_1
+
+    .line 308
+    :cond_0
+    goto :goto_0
+
+    .line 309
+    :cond_1
+    :goto_1
+    new-instance v1, Lorg/json/JSONObject;
+
+    invoke-direct {v1}, Lorg/json/JSONObject;-><init>()V
+
+    const-string v3, "id"
+
+    invoke-virtual {v1, v3, v0}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object v1
+
+    const-string v3, "name"
+
+    invoke-virtual {v1, v3, p2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object p2
+
+    const-string v1, "entry"
+
+    invoke-virtual {p2, v1, v2}, Lorg/json/JSONObject;->put(Ljava/lang/String;Ljava/lang/Object;)Lorg/json/JSONObject;
+
+    move-result-object p2
+
+    const-string v1, "opened"
+
+    .line 310
+    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+
+    move-result-wide v2
+
+    invoke-virtual {p2, v1, v2, v3}, Lorg/json/JSONObject;->put(Ljava/lang/String;J)Lorg/json/JSONObject;
+
+    move-result-object p2
+
+    .line 311
+    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectFiles;->save(Ljava/io/File;Lorg/json/JSONObject;)V
+
+    .line 312
+    new-instance v1, Ljava/io/File;
+
+    iget-object v2, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
+
+    invoke-direct {v1, v2, v0}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    invoke-virtual {p1, v1}, Ljava/io/File;->renameTo(Ljava/io/File;)Z
+
+    move-result p1
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-eqz p1, :cond_2
+
+    .line 313
+    monitor-exit p0
+
+    return-object p2
+
+    .line 312
+    :cond_2
+    :try_start_1
+    new-instance p1, Ljava/io/IOException;
+
+    const-string p2, "\u65e0\u6cd5\u4fdd\u5b58\u514b\u9686\u7684\u5de5\u7a0b\u3002"
+
+    invoke-direct {p1, p2}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
+
+    throw p1
+
+    .line 301
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    throw p1
 .end method
 
 .method public declared-synchronized request(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
@@ -5486,7 +6198,7 @@
 
     monitor-enter p0
 
-    .line 53
+    .line 55
     :try_start_0
     new-instance v0, Lorg/json/JSONObject;
 
@@ -5513,17 +6225,17 @@
 
     return-object p1
 
-    .line 52
+    .line 54
     :catchall_0
     move-exception p1
 
     goto :goto_1
 
-    .line 54
+    .line 56
     :catch_0
     move-exception p1
 
-    .line 55
+    .line 57
     :try_start_1
     new-instance p2, Ljava/lang/StringBuilder;
 
@@ -5573,7 +6285,7 @@
 
     return-object p1
 
-    .line 52
+    .line 54
     :goto_1
     :try_start_2
     monitor-exit p0
@@ -5588,7 +6300,7 @@
 
     monitor-enter p0
 
-    .line 542
+    .line 623
     const/16 v0, 0x43a
 
     if-eq p1, v0, :cond_0
@@ -5599,19 +6311,19 @@
 
     return p1
 
-    .line 543
+    .line 624
     :cond_0
     :try_start_0
     iget-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->exportZip:Ljava/io/File;
 
-    .line 544
+    .line 625
     const/4 v0, 0x0
 
     iput-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->exportZip:Ljava/io/File;
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
-    .line 545
+    .line 626
     const/4 v0, 0x1
 
     if-nez p1, :cond_1
@@ -5620,7 +6332,7 @@
 
     return v0
 
-    .line 546
+    .line 627
     :cond_1
     const/4 v1, -0x1
 
@@ -5637,13 +6349,13 @@
 
     goto :goto_0
 
-    .line 551
+    .line 632
     :cond_2
     invoke-virtual {p3}, Landroid/content/Intent;->getData()Landroid/net/Uri;
 
     move-result-object p2
 
-    .line 552
+    .line 633
     new-instance p3, Ljava/lang/Thread;
 
     new-instance v1, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda4;
@@ -5654,23 +6366,23 @@
 
     invoke-direct {p3, v1, p1}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
 
-    .line 559
+    .line 640
     invoke-virtual {p3}, Ljava/lang/Thread;->start()V
     :try_end_1
     .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
-    .line 560
+    .line 641
     monitor-exit p0
 
     return v0
 
-    .line 547
+    .line 628
     :cond_3
     :goto_0
     :try_start_2
     invoke-virtual {p1}, Ljava/io/File;->delete()Z
 
-    .line 548
+    .line 629
     if-nez p2, :cond_4
 
     const-string p1, "cancel"
@@ -5685,12 +6397,12 @@
     :try_end_2
     .catchall {:try_start_2 .. :try_end_2} :catchall_0
 
-    .line 549
+    .line 630
     monitor-exit p0
 
     return v0
 
-    .line 541
+    .line 622
     :catchall_0
     move-exception p1
 
@@ -5698,6 +6410,148 @@
     monitor-exit p0
     :try_end_3
     .catchall {:try_start_3 .. :try_end_3} :catchall_0
+
+    throw p1
+.end method
+
+.method stageClone(Ljava/lang/String;)Ljava/io/File;
+    .locals 3
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    .line 295
+    const-string v0, ""
+
+    invoke-direct {p0, p1, v0}, Ltt/xinjian/cn/ProjectFiles;->uniqueName(Ljava/lang/String;Ljava/lang/String;)V
+
+    .line 296
+    new-instance p1, Ljava/io/File;
+
+    iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->root:Ljava/io/File;
+
+    new-instance v1, Ljava/lang/StringBuilder;
+
+    invoke-direct {v1}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v2, ".git-clone-"
+
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v1
+
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v2
+
+    invoke-virtual {v1, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    invoke-direct {p1, v0, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    .line 297
+    invoke-virtual {p1}, Ljava/io/File;->mkdir()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
+    .line 298
+    new-instance v0, Ljava/io/File;
+
+    invoke-virtual {p1}, Ljava/io/File;->getCanonicalFile()Ljava/io/File;
+
+    move-result-object p1
+
+    const-string v1, "files"
+
+    invoke-direct {v0, p1, v1}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
+
+    return-object v0
+
+    .line 297
+    :cond_0
+    new-instance p1, Ljava/io/IOException;
+
+    const-string v0, "\u65e0\u6cd5\u521b\u5efa\u514b\u9686\u4e34\u65f6\u76ee\u5f55\u3002"
+
+    invoke-direct {p1, v0}, Ljava/io/IOException;-><init>(Ljava/lang/String;)V
+
+    throw p1
+.end method
+
+.method declared-synchronized takeBundle(Ljava/lang/String;)Ljava/io/File;
+    .locals 4
+    .annotation system Ldalvik/annotation/Throws;
+        value = {
+            Ljava/lang/Exception;
+        }
+    .end annotation
+
+    monitor-enter p0
+
+    .line 495
+    :try_start_0
+    invoke-direct {p0, p1}, Ltt/xinjian/cn/ProjectFiles;->tokenMatches(Ljava/lang/String;)Z
+
+    move-result p1
+
+    if-eqz p1, :cond_0
+
+    iget-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
+
+    invoke-virtual {p1}, Ljava/io/File;->length()J
+
+    move-result-wide v0
+
+    iget p1, p0, Ltt/xinjian/cn/ProjectFiles;->importLength:I
+
+    int-to-long v2, p1
+
+    cmp-long p1, v0, v2
+
+    if-nez p1, :cond_0
+
+    .line 496
+    iget-object p1, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
+
+    .line 497
+    const/4 v0, 0x0
+
+    iput-object v0, p0, Ltt/xinjian/cn/ProjectFiles;->importZip:Ljava/io/File;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 498
+    monitor-exit p0
+
+    return-object p1
+
+    .line 495
+    :cond_0
+    :try_start_1
+    new-instance p1, Ltt/xinjian/cn/ProjectFiles$ProjectError;
+
+    const-string v0, "Git Bundle \u672a\u5b8c\u6574\u8bfb\u53d6\u3002"
+
+    invoke-direct {p1, v0}, Ltt/xinjian/cn/ProjectFiles$ProjectError;-><init>(Ljava/lang/String;)V
+
+    throw p1
+
+    .line 494
+    :catchall_0
+    move-exception p1
+
+    monitor-exit p0
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
 
     throw p1
 .end method

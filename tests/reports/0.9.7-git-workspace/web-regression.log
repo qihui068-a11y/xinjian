@@ -1,0 +1,90 @@
+PASS Complete app boots and offers fourteen unique formats including all seven requested languages
+PASS New py file defaults to correct extension and opens editable highlighting
+PASS New html file defaults to correct extension and opens editable highlighting
+PASS New css file defaults to correct extension and opens editable highlighting
+PASS New java file defaults to correct extension and opens editable highlighting
+PASS New json file defaults to correct extension and opens editable highlighting
+PASS New js file defaults to correct extension and opens editable highlighting
+PASS New xml file defaults to correct extension and opens editable highlighting
+PASS Python tokenization: definitions, imports, decorators, numbers, comments, multiline strings
+PASS Java tokenization: annotation, classes, methods, literals, text blocks and comments
+PASS All languages preserve source and escape HTML; incomplete editing input is accepted
+PASS Typing/paste/IME refresh highlighting, preserve caret and synchronize both scroll axes
+PASS Saving and reopening py/java preserve exact source in native bridge mode
+PASS Renaming switches txt -> py -> java -> txt without stale syntax or mode
+PASS Save false/rejection leaves input editable and retries keep source
+PASS Existing C/BF highlighters and Markdown reading continue to work
+PASS Styles have distinct light/dark syntax colors and matched non-wrapping code layers
+PASS JavaScript distinguishes keywords, regex, division and template interpolation
+PASS CSS colors selectors, properties, variables, colors, units, at-rules and functions
+PASS JSON keys differ from values while literals, escaped strings and scientific numbers are colored
+PASS JSONC alias handles line and block comments without affecting JSON strings
+PASS HTML colors markup, attributes, values, entities and comments as source, not rendered content
+PASS HTML embeds CSS, module JavaScript, JSON, import maps and keeps unknown script types as text
+PASS Markup tag names colliding with Object prototypes remain ordinary escaped tags
+PASS XML preserves namespaces, declarations, CDATA and internal DOCTYPE subsets with quoted greater-than
+PASS Uppercase and alias extensions open with canonical labels and the same syntax coloring
+PASS All seven languages save and reopen through the native bridge without color HTML or display sentinels
+PASS Renaming across all seven languages immediately changes status and highlighting without source loss
+PASS Rapid input and composition coalesce per frame for every language and preserve the caret
+PASS Unfinished web syntax, nested templates and malformed markup retain source and terminate promptly
+PASS Editor Enter, Space, Backspace and Tab follow four-column indentation without changing ordinary text
+PASS Python indentation distinguishes multi-line headers from bracket colons, strings and empty lines
+PASS Source errors map to recognized compiler or runtime filenames and skip warnings
+PASS Each file type offers formatting and language-specific keys in edit mode
+PASS Paired keys wrap the selection and single keys insert at the caret
+PASS Symbol bar stays at the keyboard boundary through WebView resize and panning
+PASS Custom symbol controls preserve text, persist by language, and allow removal
+PASS Format button updates Java source and highlighting without formatting string contents
+PASS Formatting preserves Python blocks, JavaScript ASI, and interpolated strings
+PASS JSON and JSONC formatting retains numeric spelling and comments and rejects invalid JSON
+PASS Markup, CSS, BF and plain text keep meaningful whitespace
+PASS HTML offers case-insensitive tags, matching close tags and contextual attributes
+PASS Completion covers supported source families, members, and names from the file
+PASS IDE completion suggests snippets, declared names and actual project-relative paths
+PASS Completion uses the existing replacement path and lets unselected Tab keep indenting
+PASS LAN chat starts from the bottom bar, sends with receipt, and deduplicates received text
+PASS Local conversations keep the media panel when no native LAN bridge exists
+PASS Contact book lists contacts with swipe actions, blocking and deleting
+PASS A stranger message lands in the verification page and accepting creates the session
+PASS A pending request allows exactly one message until the peer answers
+PASS An accept signal confirms the contact without landing in history
+PASS Accepting a request notifies the peer with the control message
+PASS A terminate signal locks the chat and offers delete, backup or keep
+PASS Image sharing compresses through canvas, sends once, and marks delivered
+PASS Failed image shows a retry button that resends with the same message id
+PASS Session settings edit the note, toggle mute and terminate the contact
+PASS Control signals need an exact match and a real friend
+PASS Blocked peer images are deleted from disk and never stored
+PASS Deleting a contact removes its image files too
+PASS Choosing keep stops the terminate sheet from coming back
+PASS Image-only conversations show a placeholder summary and control chars are stripped
+PASS Deleting from the contact book removes image files even with LAN off
+PASS Deleting from the terminate sheet removes image files too
+PASS A blocked friend cannot terminate the conversation
+PASS Turning LAN off fails in-flight images instead of leaving them pending
+PASS First LAN toggle asks for confirmation and remembers the answer
+PASS Motion tokens are the only durations and curves used in the stylesheet
+PASS Turning motion off flips the global anim-off class and stays after re-enable
+PASS The signature Lottie plays only when motion is on and never piles up
+PASS Closing a sheet plays the leave animation before the node goes away
+PASS Deleting a contact collapses the row before removing it
+PASS Tab switches use a crossfade while nested screens use push and pop
+PASS App checks for a release on startup once, with no automatic download
+PASS Update settings show current version, check status, progress, retry and system installer handoff
+PASS Browser demo displays update settings without device-only actions
+PASS Shared popovers preserve actions and return to their trigger
+PASS Shelf read shortcut lists only TXT/EPUB books and opens the reader
+PASS Shelf read shortcut explains an empty shelf instead of opening a blank sheet
+PASS Runner accepts multiline stdin verbatim except line endings and checks its UTF-8 size
+PASS Runner treats errors as text and caps streamed output
+PASS Runner previews only bounded PNGs and revokes all artifact URLs on close
+BENCH py 100045 characters 13 ms
+BENCH html 100089 characters 11 ms
+BENCH css 100048 characters 12 ms
+BENCH java 100039 characters 12 ms
+BENCH json 100040 characters 9 ms
+BENCH js 100016 characters 12 ms
+BENCH xml 100009 characters 6 ms
+PASS Large source tokenizer completes without hanging or source loss
+TOTAL 82 passed, 0 failed

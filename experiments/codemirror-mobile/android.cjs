@@ -140,7 +140,7 @@ function memoryPss() {
   return {app, renderer, total: app+renderer};
 }
 
-module.exports = {device, tap, swipe, key, pid, restart, ready, attach, save, screenshot, record, nativeMenu, wait,
+module.exports = {device, tap, swipe, key, pid, install, restart, ready, attach, save, screenshot, record, nativeMenu, wait,
   memoryPss, origin, cdpPort, packageName, output};
 if (require.main === module) {
   (async () => {

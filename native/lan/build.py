@@ -14,6 +14,7 @@ def main():
     parser.add_argument("r8_jar", type=Path)
     parser.add_argument("apktool_jar", type=Path)
     parser.add_argument("--java-bin", type=Path, help="JDK bin directory")
+    parser.add_argument("--dependency", type=Path, action="append", default=[])
     components = {
         "lan": ("LanBridge", "LanTransport"),
         "keyboard": ("KeyboardViewport",),
@@ -24,7 +25,7 @@ def main():
         "crop": ("CropBridge", "CropActivity"),
         "reader": ("BookFiles",),
         "interactions": ("AppInteractions", "PartnerActions"),
-        "projects": ("ProjectFiles", "ProjectPreview"),
+        "projects": ("ProjectFiles", "ProjectPreview", "GitWorkspace", "GitHubAccess"),
     }
     parser.add_argument("--component", choices=components, default="lan")
     args = parser.parse_args()
@@ -53,11 +54,14 @@ def main():
         archive = work / "module.apk"
         classes.mkdir()
         dex.mkdir()
-        run(jdk("javac"), "--release", "8", "-Xlint:-options", "-encoding", "UTF-8", "-classpath", args.android_jar, "-d", classes,
+        from os import pathsep
+        classpath = pathsep.join(str(item) for item in [args.android_jar, *args.dependency])
+        run(jdk("javac"), "--release", "8", "-Xlint:-options", "-encoding", "UTF-8", "-classpath", classpath, "-d", classes,
             *(source / package / f"{name}.java" for name in classes_to_compile))
         run(jdk("jar"), "cf", jar, "-C", classes, ".")
+        dependency_args = [item for dep in args.dependency for item in ("--classpath", dep)]
         run(jdk("java"), "-cp", args.r8_jar, "com.android.tools.r8.D8", "--min-api", "21",
-            "--lib", args.android_jar, "--output", dex, jar)
+            "--lib", args.android_jar, *dependency_args, "--output", dex, jar)
         with ZipFile(archive, "w") as bundle:
             bundle.write(dex / "classes.dex", "classes.dex")
         run(jdk("java"), "-Dfile.encoding=UTF-8", "-jar", args.apktool_jar,

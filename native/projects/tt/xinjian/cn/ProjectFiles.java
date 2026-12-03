@@ -38,6 +38,7 @@ public final class ProjectFiles {
     private final Activity activity;
     private final WebView web;
     private final File root;
+    private final GitWorkspace git;
     private File importZip;
     private int importLength;
     private File exportZip;
@@ -46,6 +47,7 @@ public final class ProjectFiles {
         this.activity = activity;
         this.web = web;
         root = new File(activity.getFilesDir(), "projects-v1");
+        git = new GitWorkspace(this, activity);
     }
 
     @JavascriptInterface public synchronized String request(String operation, String id, String path, String value) {
@@ -59,6 +61,15 @@ public final class ProjectFiles {
     private Object run(String operation, String id, String path, String value) throws Exception {
         directory(root);
         switch (operation) {
+            case "gitAvailable": return GitWorkspace.available();
+            case "gitStart":
+                if (value.length() > 32 * 1024) throw new ProjectError("Git 参数过多。");
+                try { return git.start(path, id, new JSONObject(value)); }
+                catch (IOException error) { throw new ProjectError(error.getMessage()); }
+            case "gitPoll":
+                try { return git.poll(id); }
+                catch (IOException error) { throw new ProjectError(error.getMessage()); }
+            case "gitCancel": return git.cancel(id);
             case "list": return list();
             case "create": return create(path, null, null);
             case "createTemplate":
@@ -68,6 +79,9 @@ public final class ProjectFiles {
             case "importChunk": return append(id, path, value);
             case "importFinish": return finish(id, path);
             case "importCancel": cancel(id); return true;
+        }
+        if (git.locksProject(id) || "deleteProject".equals(operation) && git.busy(id)) {
+            throw new ProjectError("工程正在执行 Git 操作，请稍候。");
         }
         File project = project(id);
         File files = new File(project, "files");
@@ -79,6 +93,11 @@ public final class ProjectFiles {
             return info;
         }
         if ("export".equals(operation)) return export(files, info);
+        if ("favorite".equals(operation)) {
+            info.put("favorite", Boolean.parseBoolean(value));
+            save(project, info);
+            return info;
+        }
         if ("renameProject".equals(operation)) {
             uniqueName(path, id);
             info.put("name", path);
@@ -168,7 +187,22 @@ public final class ProjectFiles {
         JSONArray out = new JSONArray();
         for (File candidate : children(root)) {
             if (!candidate.getName().matches("[a-f0-9-]{36}")) continue;
-            try { out.put(metadata(candidate)); } catch (IOException | JSONException ignored) {}
+            try {
+                JSONObject info = metadata(candidate);
+                File files = new File(candidate, "files");
+                File gitDirectory = new File(files, ".git");
+                boolean managed = gitDirectory.isDirectory() && direct(gitDirectory);
+                info.put("git", managed).put("modifiedAt", Math.max(files.lastModified(), candidate.lastModified()));
+                if (managed) {
+                    try {
+                        String head = text(new File(gitDirectory, "HEAD"), 1024).trim();
+                        if (head.startsWith("ref: refs/heads/")) info.put("branch", head.substring(16));
+                        String config = text(new File(gitDirectory, "config"), 16384);
+                        info.put("remoteConfigured", config.contains("[remote \"origin\"]"));
+                    } catch (Exception ignored) { /* The engineer can recover the project through its Git panel. */ }
+                }
+                out.put(info);
+            } catch (IOException | JSONException ignored) {}
         }
         return out;
     }
@@ -231,7 +265,7 @@ public final class ProjectFiles {
         return entry;
     }
 
-    private static void rejectCaseConflict(Map<String, String> seen, String path) throws ProjectError {
+    static void rejectCaseConflict(Map<String, String> seen, String path) throws ProjectError {
         int end = 0;
         do {
             int next = path.indexOf('/', end);
@@ -247,13 +281,50 @@ public final class ProjectFiles {
     private File project(String id) throws Exception {
         if (!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")) throw new ProjectError("工程不存在。");
         File file = new File(root, id);
-        if (!file.isDirectory()) throw new ProjectError("工程不存在。");
+        if (!file.isDirectory() || !direct(file)) throw new ProjectError("工程不存在。");
         return file;
+    }
+
+    File gitFiles(String id) throws Exception {
+        File files = new File(project(id), "files");
+        if (!files.isDirectory() || !direct(files)) throw new ProjectError("工程目录无效。");
+        return files.getCanonicalFile();
+    }
+
+    File stageClone(String name) throws Exception {
+        uniqueName(name, "");
+        File stage = new File(root, ".git-clone-" + UUID.randomUUID());
+        if (!stage.mkdir()) throw new IOException("无法创建克隆临时目录。");
+        return new File(stage.getCanonicalFile(), "files");
+    }
+
+    synchronized JSONObject publishClone(File stage, String name) throws Exception {
+        uniqueName(name, "");
+        String id = UUID.randomUUID().toString();
+        File files = new File(stage, "files");
+        String entry = "";
+        for (String candidate : Arrays.asList("index.html", "main.py", "main.js", "Main.java", "main.c", "main.cpp")) {
+            if (new File(files, candidate).isFile()) { entry = candidate; break; }
+        }
+        JSONObject info = new JSONObject().put("id", id).put("name", name).put("entry", entry)
+                .put("opened", System.currentTimeMillis());
+        save(stage, info);
+        if (!stage.renameTo(new File(root, id))) throw new IOException("无法保存克隆的工程。");
+        return info;
     }
 
     private static void component(String part) throws ProjectError {
         if (part.isEmpty() || part.length() > 160 || !part.equals(part.trim()) || part.equals(".") || part.equals("..") ||
+                gitMetadata(part) ||
                 part.matches("(?s).*[\\\\/:*?\"<>|\\p{Cntrl}].*")) throw new ProjectError("文件或文件夹名称无效。");
+    }
+
+    private static boolean gitMetadata(String name) {
+        return name.matches("(?i)(?:\\.git[ .]*|git~[1-9][0-9]*)");
+    }
+
+    private static boolean direct(File file) throws IOException {
+        return file.getCanonicalFile().equals(new File(file.getParentFile().getCanonicalFile(), file.getName()));
     }
 
     private static File resolve(File parent, String path) throws Exception {
@@ -265,7 +336,7 @@ public final class ProjectFiles {
         return target;
     }
 
-    private static void validatePath(String path) throws ProjectError {
+    static void validatePath(String path) throws ProjectError {
         if (path.length() > 800 || path.equals(ZIP_METADATA)) throw new ProjectError("文件路径无效。");
         String[] parts = path.split("/", -1);
         if (parts.length > 32) throw new ProjectError("目录层级超过限制。");
@@ -331,6 +402,7 @@ public final class ProjectFiles {
 
     private static void collect(File directory, String prefix, JSONArray out) throws Exception {
         for (File file : children(directory)) {
+            if (gitMetadata(file.getName()) || !direct(file)) continue;
             if (out.length() >= MAX_ENTRIES) throw new ProjectError("工程文件数超过 4096。");
             String path = prefix + file.getName();
             boolean folder = file.isDirectory();
@@ -388,8 +460,10 @@ public final class ProjectFiles {
         }
     }
 
-    private static void erase(File file) {
-        File[] children = file.listFiles();
+    static void erase(File file) {
+        File[] children;
+        try { children = direct(file) ? file.listFiles() : null; }
+        catch (IOException error) { children = null; }
         if (children != null) for (File child : children) erase(child);
         file.delete();
     }
@@ -415,6 +489,13 @@ public final class ProjectFiles {
     private Object finish(String token, String name) throws Exception {
         if (!tokenMatches(token) || importZip.length() != importLength) throw new ProjectError("ZIP 未完整读取。");
         try { return create(name, importZip, null); } finally { cancel(token); }
+    }
+
+    synchronized File takeBundle(String token) throws Exception {
+        if (!tokenMatches(token) || importZip.length() != importLength) throw new ProjectError("Git Bundle 未完整读取。");
+        File bundle = importZip;
+        importZip = null;
+        return bundle;
     }
 
     private boolean tokenMatches(String token) { return importZip != null && importZip.getName().equals(token); }

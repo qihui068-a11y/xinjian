@@ -99,6 +99,7 @@
     'book-open': '<path d="M12 6.6C10.1 4.9 7.5 4 4.2 4H2.5v13.4h1.7c3.3 0 5.9.9 7.8 2.6 1.9-1.7 4.5-2.6 7.8-2.6h1.7V4h-1.7c-3.3 0-5.9.9-7.8 2.6Z"/><path d="M12 6.6V20"/>',
     'stop': '<rect x="5" y="5" width="14" height="14" rx="2"/>',
     'terminal': '<path d="m3 5 7 7-7 7m10 0h9"/>',
+    'git-branch': '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10m0-2a12 12 0 0 0 12-8"/>',
     'plus': '<path d="M12 4v16M4 12h16"/>',
   };
 
