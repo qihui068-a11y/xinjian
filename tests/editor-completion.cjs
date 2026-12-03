@@ -69,6 +69,28 @@ module.exports = async function ({ test, app, settle }) {
     } finally { a.close(); }
   });
 
+  await test('IDE completion suggests snippets, declared names and actual project-relative paths', () => {
+    const a = app();
+    try {
+      const {w} = a;
+      function find(ext, source, wanted, project) {
+        const pre = w.document.createElement('pre');
+        pre.innerHTML = w.HL.highlight(source, ext);
+        return w.EditorCompletion.suggestions(source, source.length, ext, pre, false, project)?.items.find(item => item.name === wanted);
+      }
+      assert.equal(find('java','sout','sout').text,'System.out.println();');
+      assert.equal(find('js','function calculate() {}\ncal','calculate').label,'当前文件函数');
+      assert.equal(find('js','class Letter {}\nLet','Letter').label,'当前文件类型');
+      assert.equal(find('js','const counter = 1;\ncou','counter').label,'当前文件变量');
+      const project = {path:'src/main.js',nodes:[{path:'src/lib.js'},{path:'lib/other.mjs'},{path:'include/calc.h'},{path:'tools/calc.py'}]};
+      assert.ok(find('js','import { value } from "./li','./lib.js',project));
+      assert.ok(find('js','import "../lib/ot','../lib/other.mjs',project));
+      assert.ok(find('c','#include "../include/ca','../include/calc.h',project));
+      assert.ok(find('py','from tools.ca','tools.calc',project));
+      assert.equal(find('js','import "./unknown','./unknown.js',project),undefined);
+    } finally { a.close(); }
+  });
+
   await test('Completion uses the existing replacement path and lets unselected Tab keep indenting', async () => {
     const a = app();
     try {

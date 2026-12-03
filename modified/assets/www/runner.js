@@ -68,6 +68,7 @@ var CodeRunner = (function () {
     var actions = panel.querySelector('.run-actions');
     var copy = actions.querySelector('.run-copy');
     var rerun = actions.querySelector('.run-repeat');
+    var latest = actions.querySelector('.run-latest');
 
     function setVisible(visible) {
       if (panel.hidden === !visible) return;
@@ -78,7 +79,7 @@ var CodeRunner = (function () {
     function showOutput() {
       if (outputView) outputView.dispose();
       body.textContent = '';
-      outputView = RunIO.output(body);
+      outputView = RunIO.output(body, latest && function (pending) { latest.hidden = !pending; });
       actions.hidden = false;
       rerun.hidden = !repeat;
       rerun.disabled = true;
@@ -112,6 +113,7 @@ var CodeRunner = (function () {
     };
     actions.querySelector('.run-clear').onclick = function () { if (outputView) outputView.clear(); };
     rerun.onclick = function () { if (repeat) repeat(); };
+    if (latest) latest.onclick = function () { if (outputView) outputView.scrollEnd(); };
     function remoteForm(readSource, ext, project) {
       var python = PythonRun.supported(ext);
       setStatus(RunFormats.compilers[ext].name);
@@ -200,7 +202,8 @@ var CodeRunner = (function () {
                 issue = EditorDiagnostics.runtimeIssue(r.program_error, 'prog.py') ||
                   EditorDiagnostics.runtimeIssue(r.program_error, 'main.py');
               }
-              if (onIssue) onIssue(issue || null, source);
+              if (onIssue) onIssue(issue || (!ok ? {message:r.compiler_error || r.program_error || r.compiler_message ||
+                r.program_message || r.signal || '退出状态 ' + r.status} : null), source);
               var logged = false;
               ['compiler', 'program'].forEach(function (stage) {
                 var normal = r[stage + '_output'];
@@ -535,7 +538,7 @@ var CodeRunner = (function () {
               else if (job.language && !started) issue = EditorDiagnostics.compilerIssue(stderr, ['main.' + job.language]);
               else issue = EditorDiagnostics.runtimeIssue(stderr, job.name);
             }
-            if (onIssue) onIssue(issue, job.source);
+            if (onIssue) onIssue(issue || (!event.ok && stderr ? {message:stderr.trim()} : null), job.source);
             finish(event.ok ? '运行完成' : '运行出错', event.ok ? 'success' : 'failed');
           } else {
             if (event.kind === 'stderr' && typeof event.text === 'string') stderr = (stderr + event.text).slice(-8192);

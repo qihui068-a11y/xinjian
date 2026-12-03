@@ -1,5 +1,5 @@
 .class Ltt/xinjian/cn/ProjectPreview$1;
-.super Landroid/webkit/WebViewClient;
+.super Landroid/webkit/WebChromeClient;
 .source "ProjectPreview.java"
 
 
@@ -30,106 +30,154 @@
         }
     .end annotation
 
-    .line 95
+    .line 103
     iput-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
 
-    invoke-direct {p0}, Landroid/webkit/WebViewClient;-><init>()V
+    invoke-direct {p0}, Landroid/webkit/WebChromeClient;-><init>()V
 
     return-void
 .end method
 
 
 # virtual methods
-.method public shouldInterceptRequest(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;
-    .locals 1
+.method public onConsoleMessage(Landroid/webkit/ConsoleMessage;)Z
+    .locals 5
 
-    .line 99
-    const-string p1, "GET"
+    .line 105
+    const/4 v0, 0x3
 
-    invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getMethod()Ljava/lang/String;
+    const-string v1, "XinJianPreview"
+
+    invoke-static {v1, v0}, Landroid/util/Log;->isLoggable(Ljava/lang/String;I)Z
+
+    move-result v0
+
+    if-nez v0, :cond_0
+
+    invoke-super {p0, p1}, Landroid/webkit/WebChromeClient;->onConsoleMessage(Landroid/webkit/ConsoleMessage;)Z
+
+    move-result p1
+
+    return p1
+
+    .line 106
+    :cond_0
+    iget-object v0, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
+
+    invoke-static {v0}, Ltt/xinjian/cn/ProjectPreview;->access$000(Ltt/xinjian/cn/ProjectPreview;)Ljava/util/concurrent/atomic/AtomicInteger;
 
     move-result-object v0
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0}, Ljava/util/concurrent/atomic/AtomicInteger;->getAndDecrement()I
 
-    move-result p1
+    move-result v0
 
-    if-nez p1, :cond_0
+    if-lez v0, :cond_2
 
-    const/4 p1, 0x0
+    .line 107
+    invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->sourceId()Ljava/lang/String;
 
-    invoke-static {p1}, Ltt/xinjian/cn/ProjectPreview;->access$100(Ltt/xinjian/cn/ProjectPreview$Asset;)Landroid/webkit/WebResourceResponse;
+    move-result-object v0
+
+    .line 108
+    new-instance v2, Ljava/lang/StringBuilder;
+
+    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+
+    iget-object v3, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
+
+    invoke-static {v3}, Ltt/xinjian/cn/ProjectPreview;->access$100(Ltt/xinjian/cn/ProjectPreview;)Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    const-string v3, " console "
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->messageLevel()Landroid/webkit/ConsoleMessage$MessageLevel;
+
+    move-result-object v3
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    const-string v3, " "
+
+    invoke-virtual {v2, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v2
+
+    iget-object v4, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
+
+    .line 109
+    if-nez v0, :cond_1
+
+    sget-object v0, Landroid/net/Uri;->EMPTY:Landroid/net/Uri;
+
+    goto :goto_0
+
+    :cond_1
+    invoke-static {v0}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+
+    move-result-object v0
+
+    :goto_0
+    invoke-static {v4, v0}, Ltt/xinjian/cn/ProjectPreview;->access$200(Ltt/xinjian/cn/ProjectPreview;Landroid/net/Uri;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    const-string v2, ":"
+
+    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->lineNumber()I
+
+    move-result v2
+
+    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    .line 110
+    invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->message()Ljava/lang/String;
 
     move-result-object p1
 
-    return-object p1
-
-    .line 100
-    :cond_0
-    iget-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
-
-    invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getUrl()Landroid/net/Uri;
-
-    move-result-object p2
-
-    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectPreview;->access$200(Ltt/xinjian/cn/ProjectPreview;Landroid/net/Uri;)Landroid/webkit/WebResourceResponse;
+    invoke-static {p1}, Ltt/xinjian/cn/ProjectPreview;->access$300(Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object p1
 
-    return-object p1
-.end method
-
-.method public shouldInterceptRequest(Landroid/webkit/WebView;Ljava/lang/String;)Landroid/webkit/WebResourceResponse;
-    .locals 0
-
-    .line 102
-    iget-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
-
-    invoke-static {p2}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
-
-    move-result-object p2
-
-    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectPreview;->access$200(Ltt/xinjian/cn/ProjectPreview;Landroid/net/Uri;)Landroid/webkit/WebResourceResponse;
+    invoke-virtual {v0, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     move-result-object p1
 
-    return-object p1
-.end method
+    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
-.method public shouldOverrideUrlLoading(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Z
-    .locals 0
+    move-result-object p1
 
-    .line 97
-    iget-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
+    .line 108
+    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getUrl()Landroid/net/Uri;
-
-    move-result-object p2
-
-    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectPreview;->access$000(Ltt/xinjian/cn/ProjectPreview;Landroid/net/Uri;)Z
-
-    move-result p1
-
-    xor-int/lit8 p1, p1, 0x1
-
-    return p1
-.end method
-
-.method public shouldOverrideUrlLoading(Landroid/webkit/WebView;Ljava/lang/String;)Z
-    .locals 0
-
-    .line 96
-    iget-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
-
-    invoke-static {p2}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
-
-    move-result-object p2
-
-    invoke-static {p1, p2}, Ltt/xinjian/cn/ProjectPreview;->access$000(Ltt/xinjian/cn/ProjectPreview;Landroid/net/Uri;)Z
-
-    move-result p1
-
-    xor-int/lit8 p1, p1, 0x1
+    .line 112
+    :cond_2
+    const/4 p1, 0x1
 
     return p1
 .end method

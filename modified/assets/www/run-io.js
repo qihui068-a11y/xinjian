@@ -24,16 +24,24 @@ var RunIO = (function () {
       header.getUint32(8) === 13 && header.getUint32(12) === 0x49484452 && w > 0 && h > 0 && w <= 4096 && h <= 4096;
   }
 
-  function output(body) {
+  function output(body, onPending) {
     var pre = document.createElement('pre');
     var remaining = textLimit, records = 0, bytes = 0;
     var artifacts = [];
     body.appendChild(pre);
+    function atEnd() { return body.scrollHeight - body.scrollTop - body.clientHeight <= 24; }
+    function scrollEnd() {
+      body.scrollTop = body.scrollHeight;
+      if (onPending) onPending(false);
+    }
+    function trackScroll() { if (atEnd()) onPending(false); }
+    if (onPending) body.addEventListener('scroll', trackScroll, {passive:true});
 
     function emit(event) {
       if (!event) return;
       if ((event.kind === 'stdout' || event.kind === 'stderr') && typeof event.text === 'string') {
         if (remaining <= 0 || records >= 600 || !event.text) return;
+        var follow = !onPending || atEnd() || !!body.querySelector('.run-terminal :focus');
         var chunk = event.text.slice(0, remaining);
         var node = document.createElement('span');
         if (event.kind === 'stderr') node.className = 'run-error';
@@ -41,7 +49,8 @@ var RunIO = (function () {
         pre.appendChild(node);
         remaining -= chunk.length;
         if (++records === 600 || remaining <= 0) pre.appendChild(document.createTextNode('\n（输出已截断）'));
-        body.scrollTop = body.scrollHeight;
+        if (follow) scrollEnd();
+        else onPending(true);
       } else if (event.kind === 'artifact' && filename(event.name) && event.data instanceof ArrayBuffer &&
                  event.data.byteLength > 0 && event.data.byteLength <= fileLimit &&
                  bytes + event.data.byteLength <= 2 * fileLimit && artifacts.length < 8) {
@@ -77,9 +86,13 @@ var RunIO = (function () {
       artifacts = [];
       remaining = textLimit;
       records = bytes = 0;
+      if (onPending) onPending(false);
     }
 
-    return { emit: emit, clear: clear, dispose: clear, text: function () { return pre.textContent; } };
+    return { emit: emit, clear: clear, scrollEnd: scrollEnd, dispose: function () {
+      if (onPending) body.removeEventListener('scroll', trackScroll);
+      clear();
+    }, text: function () { return pre.textContent; } };
   }
 
   return { stdin: stdin, filename: filename, output: output, fileLimit: fileLimit };

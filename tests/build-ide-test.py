@@ -15,9 +15,14 @@ parser.add_argument('--build-tools', required=True, type=Path)
 parser.add_argument('--runtime-apk', required=True, type=Path)
 parser.add_argument('--dev-keystore', required=True, type=Path)
 parser.add_argument('--output', required=True, type=Path)
+parser.add_argument('--test-version', default='0.9.5-ide.test')
+parser.add_argument('--test-code', type=int, default=44)
+parser.add_argument('--test-package', default='tt.xinjian.cn.idetest')
 args = parser.parse_args()
-version = '0.9.5-ide.test'
-package = 'tt.xinjian.cn.idetest'
+version = args.test_version
+package = args.test_package
+assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-[a-z]+\.test', version)
+assert re.fullmatch(r'tt\.xinjian\.cn\.[a-z][a-z0-9]+', package)
 assert (repo/'modified/assets/www/ide-engine/codemirror.js').is_file(), 'Build the existing CM6 modules with build-ide.mjs first.'
 build = args.build_tools.resolve()
 signer = ['java', '-jar', str(build / 'lib/apksigner.jar')]
@@ -56,7 +61,8 @@ with TemporaryDirectory(prefix='xj-pro-ide-') as directory:
     text = config.read_text(encoding='utf-8')
     text, count = re.subn(r'(?m)^  versionName: 0\.9\.5$', '  versionName: ' + version, text)
     assert count == 1
-    assert re.search(r'(?m)^  versionCode: 44$', text)
+    text, count = re.subn(r'(?m)^  versionCode: 44$', '  versionCode: ' + str(args.test_code), text)
+    assert count == 1 and args.test_code >= 44
     config.write_text(text, encoding='utf-8')
 
     def run(command, **options):
@@ -68,7 +74,7 @@ with TemporaryDirectory(prefix='xj-pro-ide-') as directory:
         '--key-pass','env:XJ_IDE_DEV_PASSWORD','--v4-signing-enabled','false','--out','ide.apk','aligned.apk'], env=env)
     run(signer+['verify','ide.apk'])
     badging = subprocess.check_output([str(build/'aapt.exe'),'dump','badging','ide.apk'],cwd=root)
-    assert f"name='{package}' versionCode='44' versionName='{version}'".encode() in badging
+    assert f"name='{package}' versionCode='{args.test_code}' versionName='{version}'".encode() in badging
     with ZipFile(root/'ide.apk') as apk:
         for filename in ('index.html','views/ide.js','ide-engine/codemirror.js','ide-engine/NOTICE.txt',
                          'python-worker.js','python-runtime/runtime.json'):

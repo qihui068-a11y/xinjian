@@ -5,7 +5,8 @@ var IDEState = (function () {
   const defaults = Object.freeze({
     engine: 'light', fontSize: 15, lineHeight: 1.55, font: 'mono', tabSize: 4, useTabs: false,
     wrap: false, indent: true, lineNumbers: true, symbols: true, autosave: true,
-    matchBrackets: true, folding: true, activeLine: true, autocomplete: true, closeBrackets: true
+    matchBrackets: true, folding: true, activeLine: true, indentGuides: true, autocomplete: true, closeBrackets: true,
+    terminalSize: 14, runMode: 'project', panelHeight: 40
   });
   const layoutKey = id => 'xj:ide:layout:' + id;
   let database;
@@ -144,6 +145,14 @@ var IDEState = (function () {
       await draft(id, file.path, null).catch(function (error) { if (isDirty(file)) throw error; });
       files.delete(file.path);
     }
+    async function rename(file, path) {
+      await saving;
+      const old = file.path;
+      files.delete(old);
+      file.path = path;
+      files.set(path, file);
+      await draft(id, old, null).catch(() => {});
+    }
     async function saveAll() {
       for (const file of files.values()) await save(file, false);
     }
@@ -170,7 +179,7 @@ var IDEState = (function () {
       saving = task.catch(() => {});
       return task;
     }
-    return {files, open, preserve, save, saveAll, isDirty, drop, stage};
+    return {files, open, preserve, save, saveAll, isDirty, drop, rename, stage};
   }
 
   return {defaults, validPath, layout, preferences, project, clearProject,

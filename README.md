@@ -114,6 +114,17 @@ Java、C#、C++ 还支持「在线交互」：填一个自行部署、带 TLS �
 
 工程 FUO 先显示将发送给已配置模型的文件范围，返回的修改可逐文件预览及应用，并可撤销一次批量修改。测试状态和待验收项见 [IDE 开发进度](IDE-DEVELOPMENT-PROGRESS.md)。
 
+#### Web 工程预览诊断（0.9.6 开发版）
+
+可通过 ADB 开启预览诊断。重新运行工程后，日志会显示本次快照资源数、相对路径、HTTP 状态、脚本响应类型、字节数和 WebView 控制台错误。应用默认关闭这组诊断。
+
+```sh
+adb shell setprop log.tag.XinJianPreview DEBUG
+adb logcat -s XinJianPreview:D '*:S'
+```
+
+完成后运行 `adb shell setprop log.tag.XinJianPreview INFO` 关闭详细诊断。
+
 ## 官方 QQ 群与应用联动
 
 小家 → 官方QQ群可查看原始二维码、复制群号 `1104441634`、将二维码存到相册或打开 QQ 搜索群号。

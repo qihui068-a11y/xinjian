@@ -48,8 +48,23 @@
 - 经负责人确认，正式包采用 `0.9.5 / 44`。工程默认轻量内核，CM6 为实验选项。
 - GitHub 仓库由 `qihui068-a11y/xinjian-run` 改为 `qihui068-a11y/xinjian`。0.9.5 校验两个已知仓库路径并使用当前下载地址。0.9.4 或更早版本用户可从 Release 页下载正式 APK 覆盖安装。
 
+## 0.9.6 体验修复 · 工程预览的外部脚本
+
+- 从 0.9.5 发布提交 `43a8213` 建立本地 `codex/0.9.6-experience` 分支。实体设备反馈普通脚本异常，MuMu Android 12 / WebView 110 上的原版用例可执行，设备差异仍待原机确认。
+- 在 `ProjectPreview.java` 统一普通脚本与模块的单一 JavaScript 响应头，明确 UTF-8，保留 `nosniff` 和离线隔离。增加按需开启的请求与控制台诊断。检查了 `ProjectFiles` 和 IDE 的保存流程，验证运行前将未保存的脚本写入磁盘并装入新快照。
+- 并存包断网通过普通脚本、模块、子目录、多个脚本、点击交互、脚本重新保存、404 与真实语法错误。最终 APK 解码所得的预览 Smali 与生成文件逐个相同。原有 Web 回归 81/81。
+- 并存验收包在 `test-builds/0.9.6-web-preview/`，标识 `tt.xinjian.cn.webpreviewtest`，版本名 `0.9.6-web.test`，版本代码 45。本项并入 0.9.6 修复批次。
+
 ## 恢复开发
 
 1. 读取本文，核对 `git status --short --branch`。
 2. 复用现有 Projects、CodeRunner、EditorTools 和 Python Worker。工程访问与运行按项目 ID 和规范化相对路径隔离。
 3. 完成模块后在本文记录对应文件、实际验证、尚未通过项和下一步。
+
+## 0.9.6 完整体验批次
+
+- 第一阶段涉及 `run-formats.js`、`interactive-run.js`、`epub-reader.js`、`views/reader.js` 和两种 IDE 编辑器。Wandbox 原行为现场复现问号输出。单文件入口、多文件入口和无生成入口的 UTF-8 路径已通过本地 JVM。1500 章合成 EPUB 的 NAV 与 NCX 都通过目录搜索、锚点、spine 回填及旧版位置测试。
+- 第二阶段涉及 `editor-completion.js`、`editor-adapter.js`、`ide-state.js` 和 `views/ide.js`。已接入两种内核的词法补全、工程相对路径、缩放和缩进辅助。增加标签长按操作与自动显示选中项，并保存同名标签各自的编辑状态。设备侧验证使用整包。
+- 第三阶段涉及 `run-io.js`、`runner.js`、`editor-diagnostics.js`、`ide.css` 与 IDE 视图。增加终端字号和历史滚动、诊断详情及错误行标记、设置分组、面板吸附动画和两种主题的运行按钮。
+- 本轮整包 MuMu 测试通过双内核缩放、黑白运行按钮、草稿与同名标签、长按菜单和终端历史位置。完整 Web 回归 82/82，旧有阅读器浏览器回归和大目录专项通过。
+- Wandbox 修复后的现场验证遇到远端超时，本地 Java 的中文输入与输出通过。原反馈实体手机的 Web、Java 和触屏待复验。正式包仍为 0.9.5，0.9.6 完整并存包用于最终用户验收。

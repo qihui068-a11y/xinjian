@@ -15,7 +15,7 @@ VIEWS.ide = function (el, params) {
   let active, adapter, info, dead = false, ticket = 0, busy = false, runIssue, pendingRun = 0;
   let applying = false;
   let runTab = 'terminal', saveIssue = '';
-  const config = Object.assign({mode: 'project', args: [], stdin: '', cwd: '', interactive: true}, saved.run);
+  const config = Object.assign({mode: settings.runMode, args: [], stdin: '', cwd: '', interactive: true}, saved.run);
   const icon = (act, name, label) => '<button class="icon-btn" type="button" data-ide="' + act +
     '" aria-label="' + label + '" title="' + label + '">' + svg(name) + '</button>';
 
@@ -42,6 +42,7 @@ VIEWS.ide = function (el, params) {
     '<div class="pro-panel-content" hidden><section class="pro-run run-panel" hidden>' +
     '<div class="run-status" role="status"></div><div class="run-body"></div><div class="run-actions" hidden>' +
     '<button type="button" class="run-clear">清屏</button><button type="button" class="run-copy">复制</button>' +
+    '<button type="button" class="run-latest" hidden>最新输出</button>' +
     '<button type="button" class="run-repeat" hidden>重新运行</button></div></section>' +
     '<section class="pro-issues" hidden></section><section class="pro-fuo" hidden></section>' +
     '<p class="pro-run-empty">等待运行</p></div></section>' +
@@ -51,6 +52,7 @@ VIEWS.ide = function (el, params) {
     '<input class="pro-import" type="file" hidden>';
   const get = selector => el.querySelector(selector);
   const host = get('.pro-editor'), empty = get('.pro-empty'), tabbar = get('.pro-tabs');
+  const fontSize = value => Math.max(10, Math.min(36, Math.round(value * 10) / 10));
   const explorer = get('.pro-explorer'), files = get('.pro-files');
   const panel = get('.pro-panel-content'), run = get('.pro-run');
   const model = IDEState.project(id, refresh);
@@ -66,8 +68,9 @@ VIEWS.ide = function (el, params) {
   const fuo = IDEAssistant.attach(get('.pro-fuo'), {model, capture, current: () => active, issue: () => runIssue,
     files: () => info ? info.nodes : [], selection: () => adapter && adapter.getSelection(), applyBatch});
 
-  let currentHeight = Number.isFinite(saved.panelHeight) ? Math.max(20, Math.min(78, saved.panelHeight)) : 40;
+  let currentHeight = Number.isFinite(saved.panelHeight) ? Math.max(20, Math.min(78, saved.panelHeight)) : settings.panelHeight;
   el.style.setProperty('--pro-panel-height', currentHeight + '%');
+  el.style.setProperty('--pro-terminal-size', settings.terminalSize + 'px');
   let layoutTimer = 0;
 
   function layout() {
@@ -146,12 +149,27 @@ VIEWS.ide = function (el, params) {
       return '<div class="pro-tab' + (file === active ? ' active' : '') + '">' +
         '<button type="button" role="tab" aria-selected="' + (file === active) + '" class="' +
         (file && model.isDirty(file) ? 'is-dirty' : '') + '" data-tab-open="' + esc(path) + '" title="' + esc(path) + '">' +
-        svg('file-code') + '<span>' + esc(name) + '</span></button>' +
+        fileIcon(name) + '<span>' + esc(name) + '</span></button>' +
         '<button type="button" data-tab-close="' + esc(path) + '" aria-label="关闭 ' + esc(name) + '">×</button></div>';
     }).join('');
     tabRows.clear();
     for (const row of tabbar.querySelectorAll('[data-tab-open]')) tabRows.set(row.dataset.tabOpen, row);
     tabbar.scrollLeft = scroll;
+    const selected = active && tabRows.get(active.path);
+    if (selected) {
+      const row = selected.parentElement;
+      const offset = scroll + row.getBoundingClientRect().left - tabbar.getBoundingClientRect().left;
+      if (offset < scroll) tabbar.scrollLeft = offset;
+      else if (offset + row.offsetWidth > scroll + tabbar.clientWidth) {
+        tabbar.scrollLeft = offset + row.offsetWidth - tabbar.clientWidth;
+      }
+    }
+  }
+  function fileIcon(name) {
+    if (/\.(png|gif|jpe?g|svg|webp)$/i.test(name)) return svg('image');
+    const ext = /\.([a-z]+)$/i.exec(name)?.[1].toLowerCase();
+    const marks = {py:'Py',java:'J',js:'JS',mjs:'JS',c:'C',h:'H',cpp:'C+',html:'<>',css:'#',json:'{}'};
+    return Object.hasOwn(marks, ext) ? '<span class="pro-kind" aria-hidden="true">' + esc(marks[ext]) + '</span>' : svg('file-code');
   }
   function renderTree() {
     if (!info) return;
@@ -170,7 +188,7 @@ VIEWS.ide = function (el, params) {
       return '<div class="pro-file-row" style="--pro-depth:' + Math.min(depth, 7) + '">' +
         '<button type="button" data-open="' + path + '" class="' + (selected ? 'active ' : '') +
         (file && model.isDirty(file) ? 'is-dirty' : '') + '"' + (node.directory ? ' aria-expanded="' + !collapsed.has(node.path) + '"' : '') +
-        ' title="' + path + '">' + svg(node.directory ? 'folder' : 'file-code') + '<span>' + name + '</span>' +
+        ' title="' + path + '">' + (node.directory ? svg('folder') : fileIcon(node.path)) + '<span>' + name + '</span>' +
         (node.path === info.entry ? '<small>入口</small>' : '') + '</button>' +
         '<button type="button" data-node-menu="' + path + '" aria-label="' + name + '的操作">' + svg('more') + '</button></div>';
     }
@@ -231,6 +249,7 @@ VIEWS.ide = function (el, params) {
       const file = await model.open(path, viewPositions.get(path));
       if (dead || change !== ticket) return false;
       file.language = path.includes('.') ? path.split('.').pop().toLowerCase() : 'txt';
+      file.completionProject = () => ({path:file.path, nodes:info.nodes});
       if (file.undo && file.lightText !== file.text) { file.undo = []; file.redo = []; }
       host.append(mount);
       try {
@@ -280,14 +299,14 @@ VIEWS.ide = function (el, params) {
     refresh(file);
   }
   async function closeTab(path) {
-    if (active && active.path === path && adapter.isComposing()) return toast('请先完成输入');
+    if (active && active.path === path && adapter.isComposing()) { toast('请先完成输入'); return false; }
     capture(false);
     const file = model.files.get(path);
     if (file && model.isDirty(file)) {
       const choice = await sheet('关闭未保存的文件', [
         {label: '保存并关闭', value: 'save'}, {label: '放弃并关闭', value: 'discard'}
       ]);
-      if (!choice || dead) return;
+      if (!choice || dead) return false;
       if (choice === 'save') await model.save(file, false);
     }
     if (file) {
@@ -295,7 +314,7 @@ VIEWS.ide = function (el, params) {
       await model.drop(file);
     }
     const index = tabs.indexOf(path);
-    if (index < 0) return;
+    if (index < 0) return true;
     tabs.splice(index, 1);
     if (file === active) {
       adapter.destroy();
@@ -305,6 +324,25 @@ VIEWS.ide = function (el, params) {
       else { empty.textContent = '从资源管理器打开文件'; empty.hidden = false; }
     }
     renderTabs(); renderTree(); renderSymbols(); refresh(active); layout();
+    return true;
+  }
+
+  async function tabMenu(path, button) {
+    const index = tabs.indexOf(path);
+    if (index < 0) return;
+    const commands = [{label:'关闭当前文件',value:'one'},{label:'关闭其他文件',value:'others'},
+      {label:'关闭左侧文件',value:'left'},{label:'关闭右侧文件',value:'right'},
+      {label:'关闭全部文件',value:'all'}, {label:'查看文件路径',value:'path'}];
+    const choice = await popover(commands.filter(item => !(
+      (item.value === 'left' && index === 0) || (item.value === 'right' && index === tabs.length-1) ||
+      (item.value === 'others' && tabs.length < 2))), button);
+    if (!choice || dead) return;
+    if (choice === 'path') return sheet(path, [{label:'确定',value:'done'}]);
+    const targets = choice === 'one' ? [path] : choice === 'others' ? tabs.filter(item => item !== path) :
+      choice === 'left' ? tabs.slice(0,index) : choice === 'right' ? tabs.slice(index+1) : tabs.slice();
+    const current = active && active.path;
+    targets.sort((a,b) => Number(a === current) - Number(b === current));
+    for (const target of targets) if (!await closeTab(target)) break;
   }
 
   async function treeMenu(path, button) {
@@ -358,7 +396,8 @@ VIEWS.ide = function (el, params) {
     for (const file of [...model.files.values()]) {
       if (!includes(file.path)) continue;
       clearJobs(file);
-      await model.drop(file);
+      if (to) await model.rename(file, to + file.path.slice(from.length));
+      else await model.drop(file);
     }
     for (let i = tabs.length - 1; i >= 0; i--) {
       if (!includes(tabs[i])) continue;
@@ -418,20 +457,54 @@ VIEWS.ide = function (el, params) {
     const area = get('.pro-issues');
     area.replaceChildren();
     if (!runIssue) { area.textContent = '暂无运行诊断'; return; }
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = [runIssue.path, runIssue.line + ':' + runIssue.column, runIssue.message].filter(Boolean).join(' · ');
-    button.onclick = async function () {
-      if (!runIssue.path || await openFile(runIssue.path)) gotoLine(runIssue.line, runIssue.column);
-    };
-    area.append(button);
+    const issue = runIssue;
+    const location = issue.line ? [issue.line, issue.column].filter(Boolean).join(':') : '';
+    const details = [
+      [/cannot find symbol/i,'找不到符号','核对名称、声明和导入。'],
+      [/ModuleNotFoundError|Cannot (?:find|load) module|module.*(?:not found|不存在|找不到)/i,'找不到模块','检查相对路径、文件名和大小写。'],
+      [/header.*not found|fatal error.*(?:no such file|not found)/i,'找不到头文件','检查 include 路径及文件名大小写。'],
+      [/SyntaxError|syntax error|unexpected token|expected .* before/i,'语法错误','检查报错位置附近的括号、引号和标点。'],
+      [/timeout|timed out|超时/i,'运行超时','检查循环、等待输入和运行耗时。']
+    ].find(item => item[0].test(issue.message));
+    const detail = document.createElement('p');
+    detail.textContent = details ? details[1] + ' · ' + details[2] : '编译或运行诊断';
+    area.append(detail);
+    if (details && /找不到(?:模块|头文件)/.test(details[1])) {
+      const quoted = /['"`]([^'"\n`]+)['"`]/.exec(issue.message)?.[1];
+      const name = quoted && Projects.basename(quoted).replace(/\.py$/, '').toLowerCase();
+      const similar = name && info?.nodes.filter(node => {
+        if (node.directory) return false;
+        const candidate = Projects.basename(node.path).replace(/\.py$/, '').toLowerCase();
+        if (candidate === name) return true;
+        return candidate.length === name.length && [...candidate].filter((char, index) => char !== name[index]).length <= 2;
+      }).slice(0,3);
+      if (similar?.length) {
+        const hint = document.createElement('p');
+        hint.textContent = '可核对工程文件 ' + similar.map(node => node.path).join('、');
+        area.append(hint);
+      }
+    }
+    if (issue.line) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = [issue.path || active?.path, location].filter(Boolean).join(' · ');
+      button.onclick = async function () {
+        if (!issue.path || await openFile(issue.path)) gotoLine(issue.line, issue.column, true);
+      };
+      area.append(button);
+    }
+    const raw = document.createElement('pre');
+    raw.textContent = issue.message;
+    area.append(raw);
   }
-  function gotoLine(line, column) {
+  function gotoLine(line, column, issue) {
     if (!adapter) return;
     const split = adapter.getText().split('\n');
     const index = Math.max(0, Math.min(split.length - 1, line - 1));
     const start = split.slice(0, index).reduce((total, value) => total + value.length + 1, 0);
-    adapter.reveal(start + Math.max(0, Math.min(split[index].length, (column || 1) - 1)));
+    const offset = start + Math.max(0, Math.min(split[index].length, (column || 1) - 1));
+    if (issue) adapter.markIssue?.(start);
+    adapter.reveal(offset);
     adapter.focus();
     refresh(active);
   }
@@ -550,15 +623,26 @@ VIEWS.ide = function (el, params) {
   }
   async function editorSettings() {
     const data = await form('工程编辑器设置', function (form) {
-      field(form, '编辑器内核', 'engine', settings.engine, [['light','轻量编辑器'],['cm6','CodeMirror 6（实验）']]);
+      const group = name => { const heading = document.createElement('h4'); heading.textContent = name; form.append(heading); };
+      group('编辑显示');
       field(form, '字体', 'font', settings.font, [['mono','系统等宽'],['system','系统界面字体']]);
       field(form, '字号', 'fontSize', settings.fontSize);
       field(form, '行高', 'lineHeight', settings.lineHeight);
+      for (const [key, label] of Object.entries({wrap:'自动换行',lineNumbers:'行号',activeLine:'当前行高亮',indentGuides:'缩进参考线'})) {
+        form.append(settingButton(label,key));
+      }
+      group('输入辅助');
       field(form, 'Tab 宽度', 'tabSize', settings.tabSize);
-      for (const [key, label] of Object.entries({useTabs:'用 Tab 缩进', wrap:'自动换行', indent:'自动缩进',
-        lineNumbers:'行号', symbols:'键盘上沿快捷符号', autosave:'自动保存', matchBrackets:'CM6 括号匹配',
-        activeLine:'CM6 当前行高亮', folding:'CM6 代码折叠', autocomplete:'轻量内核关键词及片段补全',
+      for (const [key, label] of Object.entries({useTabs:'用 Tab 缩进', indent:'自动缩进',
+        symbols:'键盘上沿快捷符号', autosave:'自动保存', matchBrackets:'括号匹配',
+        folding:'CM6 实验内核代码折叠', autocomplete:'关键词及片段补全',
         closeBrackets:'自动闭合括号和引号'})) form.append(settingButton(label, key));
+      group('运行设置');
+      field(form, '终端字号', 'terminalSize', settings.terminalSize);
+      field(form, '默认运行方式', 'runMode', settings.runMode, [['project','运行整个工程'],['file','运行当前文件']]);
+      field(form, '面板默认高度', 'panelHeight', settings.panelHeight, [[24,'较小'],[40,'默认'],[60,'半屏以上'],[78,'接近全屏']]);
+      group('编辑器内核');
+      field(form, '编辑器内核', 'engine', settings.engine, [['light','轻量编辑器'],['cm6','CodeMirror 6（实验）']]);
       const reset = document.createElement('button');
       reset.type = 'button';
       reset.textContent = '恢复默认';
@@ -574,10 +658,19 @@ VIEWS.ide = function (el, params) {
     if (adapter && adapter.isComposing()) return toast('请先完成输入');
     const previous = settings.engine;
     const bounded = (key, min, max, fallback) => Math.max(min, Math.min(max, Number(data.get(key)) || fallback));
-    Object.assign(settings,{engine:data.get('engine'), font:data.get('font'), fontSize:bounded('fontSize',11,30,15),
+    const previousHeight = settings.panelHeight, previousMode = settings.runMode;
+    Object.assign(settings,{engine:data.get('engine'), font:data.get('font'), fontSize:fontSize(Number(data.get('fontSize')) || 15),
+      terminalSize:bounded('terminalSize',10,26,14), panelHeight:bounded('panelHeight',24,78,40), runMode:data.get('runMode'),
       lineHeight:bounded('lineHeight',1.2,2.5,1.55), tabSize:Math.round(bounded('tabSize',1,8,4))});
     for (const key of Object.keys(settings)) if (typeof settings[key] === 'boolean') settings[key] = data.has(key);
     IDEState.savePreferences(settings);
+    el.style.setProperty('--pro-terminal-size', settings.terminalSize + 'px');
+    if (previousHeight !== settings.panelHeight) {
+      currentHeight = settings.panelHeight;
+      el.style.setProperty('--pro-panel-height', currentHeight + '%');
+    }
+    if (previousMode !== settings.runMode) config.mode = settings.runMode;
+    layout();
     if (adapter && previous !== settings.engine) {
       await openFile(active.path, true);
       if (adapter && adapter.kind !== previous) toast('已保留当前内容和选区，撤销历史按内核保留');
@@ -646,7 +739,8 @@ VIEWS.ide = function (el, params) {
   function editLines(command) {
     const value = adapter.getText();
     const range = adapter.getSelection();
-    const start = value.lastIndexOf('\n', Math.min(range.anchor, range.head) - 1) + 1;
+    const head = Math.min(range.anchor, range.head);
+    const start = head ? value.lastIndexOf('\n', head - 1) + 1 : 0;
     const next = value.indexOf('\n', Math.max(range.anchor, range.head));
     const end = next < 0 ? value.length : next;
     const lines = value.slice(start,end);
@@ -699,9 +793,16 @@ VIEWS.ide = function (el, params) {
   }
 
   const reportError = error => toast(error && error.message || '工程操作失败');
+  let hold, lastHold;
+  function clearHold() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    hold = null;
+  }
   el.addEventListener('click', function (event) {
     const button = event.target.closest('button');
     if (!button) return;
+    if (lastHold && lastHold.button === button && Date.now() - lastHold.time < 800) return;
     const action = async function () {
       if (button.dataset.tabOpen) return openFile(button.dataset.tabOpen);
       if (button.dataset.tabClose) return closeTab(button.dataset.tabClose);
@@ -710,8 +811,23 @@ VIEWS.ide = function (el, params) {
       if (button.dataset.open && info) {
         const node = info.nodes.find(item => item.path === button.dataset.open);
         if (node && node.directory) {
-          if (collapsed.has(node.path)) collapsed.delete(node.path); else collapsed.add(node.path);
-          renderTree(); layout(); return;
+          const wasClosed = collapsed.has(node.path);
+          const descendants = () => [...fileRows.entries()].filter(([path]) =>
+            path.startsWith(node.path + '/')).slice(0,32).map(([,row]) => row.parentElement);
+          if (!wasClosed && Anim.enabled() && typeof button.animate === 'function') {
+            button.disabled = true;
+            await Promise.all(descendants().map(row => row.animate(
+              [{opacity:1},{opacity:0,transform:'translateY(-4px)'}],
+              {duration:140,easing:'ease-out',fill:'forwards'}).finished.catch(() => {})));
+          }
+          if (dead) return;
+          if (wasClosed) collapsed.delete(node.path); else collapsed.add(node.path);
+          renderTree();
+          if (wasClosed && Anim.enabled() && typeof button.animate === 'function') {
+            for (const row of descendants()) row.animate([{opacity:0,transform:'translateY(-5px)'},{opacity:1,transform:'none'}],
+              {duration:225,easing:'cubic-bezier(.16,.78,.25,1)'});
+          }
+          layout(); return;
         }
         return openFile(button.dataset.open);
       }
@@ -730,17 +846,79 @@ VIEWS.ide = function (el, params) {
     action().catch(reportError);
   });
   el.addEventListener('contextmenu', function (event) {
+    const tab = event.target.closest('[data-tab-open]');
     const row = event.target.closest('.pro-file-row');
+    if (tab || row) event.preventDefault();
+    if (lastHold && Date.now() - lastHold.time < 800) return;
+    clearHold();
+    if (tab) {
+      tabMenu(tab.dataset.tabOpen, tab).catch(reportError);
+      return;
+    }
     if (row) {
-      event.preventDefault();
       const trigger = row.querySelector('[data-node-menu]');
       treeMenu(trigger.dataset.nodeMenu, trigger).catch(reportError);
     }
   });
   el.addEventListener('pointerdown', function (event) {
     if (event.target.closest('[data-keep-focus] button')) event.preventDefault();
+    if (event.pointerType !== 'touch') return;
+    const button = event.target.closest('[data-tab-open],[data-open]');
+    if (!button) return;
+    clearHold();
+    hold = {id:event.pointerId, x:event.clientX, y:event.clientY, timer:setTimeout(function () {
+      hold = null;
+      if (!button.isConnected || dead) return;
+      lastHold = {button,time:Date.now()};
+      const open = button.dataset.tabOpen ? tabMenu(button.dataset.tabOpen, button) :
+        treeMenu(button.dataset.open, button.parentElement.querySelector('[data-node-menu]'));
+      open.catch(reportError);
+    }, 480)};
   });
+  el.addEventListener('pointermove', function (event) {
+    if (hold && event.pointerId === hold.id && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 9) clearHold();
+  }, {passive:true});
+  for (const type of ['pointerup','pointercancel']) el.addEventListener(type, clearHold, {passive:true});
   el.addEventListener('xj:editor-notice', event => toast(event.detail));
+  let pinch, zoomFrame, zoomTimer;
+  function touchCenter(touches) {
+    const [left, right] = touches;
+    return {x: (left.clientX + right.clientX) / 2, y: (left.clientY + right.clientY) / 2,
+      distance: Math.hypot(left.clientX - right.clientX, left.clientY - right.clientY)};
+  }
+  function zoomAt(value, point) {
+    if (!adapter || adapter.isComposing()) return;
+    const previous = settings.fontSize;
+    const size = fontSize(value);
+    if (size === previous) return;
+    settings.fontSize = size;
+    adapter.zoom(size, size / previous, point);
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => IDEState.savePreferences(settings), 160);
+    saveLayoutSoon();
+  }
+  host.addEventListener('touchstart', function (event) {
+    if (event.touches.length !== 2 || !adapter || adapter.isComposing()) return;
+    const center = touchCenter(event.touches);
+    if (!center.distance) return;
+    pinch = {distance:center.distance, size:settings.fontSize, adapter};
+    if (event.cancelable) event.preventDefault();
+  }, {passive:false});
+  host.addEventListener('touchmove', function (event) {
+    if (!pinch || pinch.adapter !== adapter || event.touches.length !== 2 || adapter.isComposing()) return;
+    if (event.cancelable) event.preventDefault();
+    const center = touchCenter(event.touches), size = pinch.size * center.distance / pinch.distance;
+    cancelAnimationFrame(zoomFrame);
+    zoomFrame = requestAnimationFrame(() => zoomAt(size, center));
+  }, {passive:false});
+  for (const type of ['touchend','touchcancel']) host.addEventListener(type, function (event) {
+    if (event.touches.length !== 2) pinch = null;
+  }, {passive:true});
+  host.addEventListener('wheel', function (event) {
+    if (!event.ctrlKey || !event.deltaY) return;
+    event.preventDefault();
+    zoomAt(settings.fontSize * (event.deltaY < 0 ? 1.1 : 1 / 1.1), {x:event.clientX,y:event.clientY});
+  }, {passive:false});
   host.addEventListener('keyup', function () { refresh(active); saveLayoutSoon(); });
   host.addEventListener('pointerup', function () { setTimeout(() => refresh(active), 30); });
   host.addEventListener('scroll', saveLayoutSoon, true);
@@ -757,6 +935,7 @@ VIEWS.ide = function (el, params) {
   const resize = get('.pro-resize');
   let dragHeight = null;
   resize.addEventListener('pointerdown', function (event) {
+    el.classList.add('pro-resizing');
     if (panel.hidden) showPanel(runTab);
     resize.setPointerCapture(event.pointerId);
   });
@@ -768,6 +947,7 @@ VIEWS.ide = function (el, params) {
     el.style.setProperty('--pro-panel-height', currentHeight + '%');
   });
   resize.addEventListener('lostpointercapture', function () {
+    el.classList.remove('pro-resizing');
     if (dragHeight !== null) {
       if (dragHeight < 17) { panel.hidden = true; updatePanel(); }
       currentHeight = [24, 42, 60, 78].reduce((nearest, height) =>
@@ -806,6 +986,9 @@ VIEWS.ide = function (el, params) {
     return true;
   };
   el.__cleanup = function () {
+    clearHold();
+    cancelAnimationFrame(zoomFrame);
+    if (zoomTimer) { clearTimeout(zoomTimer); IDEState.savePreferences(settings); }
     checkpoint();
     dead = true;
     ++ticket;

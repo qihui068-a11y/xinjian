@@ -97,12 +97,16 @@ var EpubReader = (function () {
       sections.push({ title: '第 ' + (sections.length + 1) + ' 章', path: section.path });
     }
     if (!sections.length) throw new Error('EPUB 没有可阅读的 XHTML 章节。');
-    var toc = [];
+    var toc = [], targets = new Set(), namedSections = new Set();
 
     function addToc(source, href, title) {
       var address = location(source, href);
       if (!address || !sectionIndexes.has(address.path) || !title) return;
       var index = sectionIndexes.get(address.path);
+      var key = index + ':' + address.anchor;
+      if (targets.has(key)) return;
+      targets.add(key);
+      namedSections.add(index);
       toc.push({ title: title, index: index, anchor: address.anchor });
       if (!sections[index].named) {
         sections[index].title = title;
@@ -117,7 +121,7 @@ var EpubReader = (function () {
         var menu = menus.find(function (item) {
           return /\btoc\b/.test(item.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || '');
         }) || menus[0];
-        if (menu) elements(menu, 'a').slice(0, 1000).forEach(function (link) {
+        if (menu) elements(menu, 'a').forEach(function (link) {
           addToc(nav.path, link.getAttribute('href'), label(link, ''));
         });
       } catch (error) { /* The spine is also available when the TOC is missing or malformed. */ }
@@ -125,13 +129,21 @@ var EpubReader = (function () {
     var ncx = items.get(spine.getAttribute('toc'));
     if (!toc.length && ncx) {
       try {
-        elements(documentAt(ncx.path), 'navPoint').slice(0, 1000).forEach(function (point) {
+        elements(documentAt(ncx.path), 'navPoint').forEach(function (point) {
           var content = child(point, 'content');
           if (content) addToc(ncx.path, content.getAttribute('src'), label(child(point, 'navLabel'), ''));
         });
       } catch (error) {}
     }
-    if (!toc.length) toc = sections.map(function (section, index) { return { title: section.title, index: index }; });
+    sections.forEach(function (section, index) {
+      if (!namedSections.has(index)) {
+        var fallback = section.path.split('/').pop().replace(/\.[^.]+$/, '');
+        var chapter = /^(?:chapter|chap|ch)[-_ ]*(\d+)$/i.exec(fallback);
+        section.title = chapter ? '第 ' + chapter[1] + ' 章' : fallback || '正文';
+        toc.push({ title: section.title, index: index, anchor: '' });
+      }
+    });
+    toc.sort(function (a, b) { return a.index - b.index; });
 
     function chapter(index, onUrl, onLink) {
       var section = sections[index];
@@ -152,7 +164,7 @@ var EpubReader = (function () {
         if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
         var tag = node.localName.toLowerCase();
         if (BLOCKED.has(tag)) return;
-        var id = node.getAttribute('id');
+        var id = node.getAttribute('id') || (tag === 'a' && node.getAttribute('name'));
         if (id && id.length <= 512) {
           var marker = document.createElement('span');
           marker.dataset.bookAnchor = id;

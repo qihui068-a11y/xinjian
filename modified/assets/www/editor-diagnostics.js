@@ -114,7 +114,8 @@ var EditorDiagnostics = (function () {
       var m = /^(.+?):(\d+)(?::(\d+))?:\s*(?:fatal\s+)?error\s*:\s*(.+)/i.exec(rows[i]) ||
         /^(.+?)\((\d+)(?:,(\d+))?\):\s*error\s+(.+)/i.exec(rows[i]);
       if (m && filenames.indexOf(m[1].replace(/\\/g, '/').replace(/^\.\//, '')) !== -1) {
-        return { line: +m[2], column: +m[3] || 1, message: m[4] };
+        var caret = rows[i + 2] && /^\s*\^/.exec(rows[i + 2]);
+        return { line: +m[2], column: m[3] ? +m[3] : caret ? caret[0].length : null, message: m[4] };
       }
     }
     return null;

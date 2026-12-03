@@ -133,7 +133,7 @@ var IDEProjectRun = (function () {
     const names = new Set(job.project.files.map(file => file.path));
     while ((match = pattern.exec(stderr))) if (names.has(match[1])) last = match;
     if (!last) return null;
-    return {path: last[1], line: Number(last[2]), column: 1, message: stderr.trim().split('\n').pop()};
+    return {path: last[1], line: Number(last[2]), column: null, message: stderr.trim().split('\n').pop()};
   }
   return {prepare, issue};
 })();

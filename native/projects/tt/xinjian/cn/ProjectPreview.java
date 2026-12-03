@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Color;
 import android.net.Uri;
+import android.util.Log;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -20,16 +23,21 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** A separate, bridge-free WebView serving a bounded immutable project snapshot. */
 final class ProjectPreview {
     private static final int LIMIT = 16 * 1024 * 1024;
+    private static final String TRACE_TAG = "XinJianPreview";
+    private static final String UTF8 = "UTF-8";
     private static final String POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline';"
             + " style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:;"
             + " media-src 'self' blob:; connect-src 'self'; frame-src 'none'; worker-src 'none';"
             + " frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
     private final Map<String, Asset> assets = new HashMap<>();
     private final String host = "preview-" + UUID.randomUUID().toString() + ".xinjian.invalid";
+    private final AtomicInteger resourceTrace = new AtomicInteger(96);
+    private final AtomicInteger consoleTrace = new AtomicInteger(32);
     private int total;
 
     private static final class Asset {
@@ -92,20 +100,36 @@ final class ProjectPreview {
             settings.setSupportMultipleWindows(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             settings.setBlockNetworkLoads(true);
+            view.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                    if (!Log.isLoggable(TRACE_TAG, Log.DEBUG)) return super.onConsoleMessage(message);
+                    if (consoleTrace.getAndDecrement() > 0) {
+                        String source = message.sourceId();
+                        Log.d(TRACE_TAG, host + " console " + message.messageLevel() + " "
+                                + tracePath(source == null ? Uri.EMPTY : Uri.parse(source)) + ":" + message.lineNumber() + " "
+                                + shortLine(message.message()));
+                    }
+                    return true;
+                }
+            });
             view.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView ignored, String url) { return !local(Uri.parse(url)); }
                 @Override public boolean shouldOverrideUrlLoading(WebView ignored, WebResourceRequest request) { return !local(request.getUrl()); }
                 @Override public WebResourceResponse shouldInterceptRequest(WebView ignored, WebResourceRequest request) {
-                    if (!"GET".equals(request.getMethod())) return response(null);
-                    return intercept(request.getUrl());
+                    return intercept(request.getUrl(), request.getMethod());
                 }
-                @Override public WebResourceResponse shouldInterceptRequest(WebView ignored, String url) { return intercept(Uri.parse(url)); }
+                @Override public WebResourceResponse shouldInterceptRequest(WebView ignored, String url) {
+                    return intercept(Uri.parse(url), "GET");
+                }
             });
             dialog.setContentView(view);
             dialog.setOnDismissListener(ignored -> { view.stopLoading(); view.destroy(); });
             dialog.show();
             Uri.Builder path = new Uri.Builder().scheme("https").authority(host);
             for (String segment : entry.split("/")) path.appendPath(segment);
+            if (Log.isLoggable(TRACE_TAG, Log.DEBUG)) {
+                Log.d(TRACE_TAG, host + " snapshot " + shortLine(entry) + " assets=" + assets.size() + " bytes=" + total);
+            }
             view.loadUrl(path.build().toString());
         } catch (RuntimeException error) {
             Toast.makeText(activity, "无法打开工程预览", Toast.LENGTH_SHORT).show();
@@ -116,21 +140,42 @@ final class ProjectPreview {
         return "https".equals(url.getScheme()) && host.equals(url.getAuthority());
     }
 
-    private WebResourceResponse intercept(Uri url) {
-        if (!local(url)) return response(null);
-        String path = url.getPath();
-        if (path == null || !path.startsWith("/") || path.length() < 2) return response(null);
-        return response(assets.get(path.substring(1)));
+    private String tracePath(Uri url) {
+        return local(url) ? shortLine(url.getPath()) : "(outside preview)";
     }
 
-    private static WebResourceResponse response(Asset asset) {
+    private static String shortLine(String message) {
+        if (message == null) return "";
+        return message.substring(0, Math.min(message.length(), 480)).replace('\n', ' ').replace('\r', ' ');
+    }
+
+    private WebResourceResponse intercept(Uri url, String method) {
+        String path = local(url) ? url.getPath() : null;
+        Asset asset = "GET".equals(method) && path != null && path.length() > 1 && path.charAt(0) == '/'
+                ? assets.get(path.substring(1)) : null;
+        String mime = asset == null ? "text/plain" : asset.type;
+        String charset = mime.startsWith("text/") || "application/json".equals(mime) || "image/svg+xml".equals(mime)
+                ? UTF8 : null;
+        int status = asset == null ? 404 : 200;
+        byte[] bytes = asset == null ? new byte[0] : asset.bytes;
         Map<String, String> headers = new HashMap<>();
         headers.put("Content-Security-Policy", POLICY);
         headers.put("X-Content-Type-Options", "nosniff");
         headers.put("Cache-Control", "no-store");
-        return asset == null ?
-                new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0])) :
-                new WebResourceResponse(asset.type, "UTF-8", 200, "OK", headers, new ByteArrayInputStream(asset.bytes));
+        String contentType = mime;
+        String webViewMime = mime;
+        if ("text/javascript".equals(mime)) {
+            // Chromium versions such as WebView 110 append both sources of Content-Type.
+            // Use the HTTP header alone for scripts so the browser sees one media type with a charset.
+            contentType = mime + "; charset=" + UTF8;
+            headers.put("Content-Type", contentType);
+            webViewMime = null;
+        }
+        if (Log.isLoggable(TRACE_TAG, Log.DEBUG) && resourceTrace.getAndDecrement() > 0) {
+            Log.d(TRACE_TAG, host + " " + method + " " + tracePath(url) + " " + status + " " + contentType + " bytes=" + bytes.length);
+        }
+        return new WebResourceResponse(webViewMime, charset, status, status == 200 ? "OK" : "Not Found", headers,
+                new ByteArrayInputStream(bytes));
     }
 
     private static String type(String name) {

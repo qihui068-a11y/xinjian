@@ -59,6 +59,48 @@ var EditorCompletion = (function () {
     cs: { Console: 'ReadLine ReadKey Write WriteLine', Math: 'Abs Ceiling Floor Max Min Pow Round Sqrt' }
   };
 
+  function projectSuggestions(source, cursor, kind, project) {
+    if (!project || !project.path || !project.nodes || source.length > limit) return null;
+    var before = source.slice(Math.max(0, cursor - 500), cursor);
+    var line = before.slice(before.lastIndexOf('\n') + 1);
+    var match = {
+      js: /(?:\b(?:from|import)\s*|\bimport\(\s*)['"]([^'"]*)$/,
+      c: /^\s*#\s*include\s*["<]([^">]*)$/,
+      cpp: /^\s*#\s*include\s*["<]([^">]*)$/,
+      py: /^\s*(?:from|import)\s+([\w.]*)$/,
+      html: /\b(?:src|href)\s*=\s*['"]([^'"]*)$/,
+      css: /(?:@import\s*|\burl\(\s*)['"]([^'"]*)$/
+    }[kind]?.exec(line);
+    if (!match) return null;
+    var prefix = match[1], folder = project.path.split('/').slice(0, -1);
+    var seen = new Set();
+    var items = [];
+    for (var node of project.nodes) {
+      if (node.directory || node.path === project.path) continue;
+      var target = node.path.split('/'), same = 0;
+      while (same < folder.length && target[same] === folder[same]) same++;
+      var relative = '../'.repeat(folder.length - same) + target.slice(same).join('/');
+      var name = kind === 'js' ? (same === folder.length ? './' : '') + relative : relative;
+      if (kind === 'py') {
+        if (!/\.py$/i.test(node.path)) continue;
+        var packagePath = prefix.startsWith('.');
+        if (packagePath && same !== folder.length) continue;
+        name = (packagePath ? '.' + target.slice(same).join('/') : node.path)
+          .replace(/(?:\/__init__)?\.py$/i, '').replace(/\//g, '.');
+        if (!/^\.?[a-z_]\w*(?:\.[a-z_]\w*)*$/i.test(name)) continue;
+      }
+      if ((kind === 'c' || kind === 'cpp') && !/\.(?:h|hh|hpp|hxx)$/i.test(name)) continue;
+      if (kind === 'js' && !/\.(?:js|mjs)$/i.test(name)) continue;
+      if (!name.startsWith(prefix) || name === prefix || seen.has(name)) continue;
+      seen.add(name);
+      items.push({name:name, text:name, label:kind === 'py' ? '工程模块' : '工程路径', caret:name.length});
+    }
+    items.sort(function (a,b) { return a.name.localeCompare(b.name); });
+    var end = cursor;
+    while (end < source.length && (kind === 'py' ? /[\w.]/ : /[^'"<>\s)]/).test(source[end])) end++;
+    return items.length ? {start:cursor-prefix.length,end:end,cursor:cursor,items:items.slice(0,8)} : null;
+  }
+
   function context(source, cursor, kind, manual) {
     if (!kind || source.length > limit) return null;
     var markup = kind === 'xml';
@@ -168,12 +210,17 @@ var EditorCompletion = (function () {
     return items.length ? { start: start, end: end, cursor: cursor, items: items } : null;
   }
 
-  function suggestions(source, cursor, ext, pre, manual) {
+  function suggestions(source, cursor, ext, pre, manual, project) {
     var kind = aliases[ext];
+    var paths = projectSuggestions(source, cursor, kind, project);
+    if (paths) return paths;
     if (kind === 'html') return source.length <= limit ? htmlSuggestions(source, cursor, pre) : null;
     var info = context(source, cursor, kind, manual);
     if (!info) return null;
     var candidates = new Map();
+    var snippets = kind === 'java' && info.prefix.length >= 2 && 'sout'.startsWith(info.prefix) && !info.member
+      ? [{name:'sout', label:'片段 · 输出一行', text:'System.out.println();', caret:'System.out.println('.length}] : [];
+    var declarations = new Map();
     var existingWord = source.slice(info.start, info.end);
     var existingCall = /^\s*\(/.test(source.slice(info.end));
     var probe = info.prefix ? info.start : Math.max(0, info.cursor - 1);
@@ -209,6 +256,13 @@ var EditorCompletion = (function () {
         while ((match = info.pattern.exec(text))) {
           var start = offset + match.index;
           if (start < info.end && start + match[0].length > info.start) continue;
+          var lead = source.slice(Math.max(0, start - 55), start);
+          var declaration = /\b(def|function|class|interface|record|struct|enum|let|const|var)\s+$/.exec(lead);
+          if (declaration) {
+            var token = declaration[1];
+            declarations.set(match[0], /^(def|function)$/.test(token) ? '当前文件函数' :
+              /^(let|const|var)$/.test(token) ? '当前文件变量' : '当前文件类型');
+          }
           add(match[0], '文件中', false, start < info.start ? 0 : 2);
         }
       }
@@ -230,13 +284,16 @@ var EditorCompletion = (function () {
       words(keywords[kind], '关键字', false, 3);
       if (kind === 'css') words(cssProperties, '属性', false, 2);
     }
-    var items = Array.from(candidates.values()).sort(function (a, b) {
+    candidates.forEach(function (item, name) {
+      if (item.label === '文件中' && declarations.has(name)) item.label = declarations.get(name);
+    });
+    var items = snippets.concat(Array.from(candidates.values()).sort(function (a, b) {
       return a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name);
-    }).slice(0, 8);
+    })).slice(0, 8);
     return items.length ? { start: info.start, end: info.end, cursor: cursor, items: items } : null;
   }
 
-  function attach(input, list, insert) {
+  function attach(input, list, insert, project) {
     var pending = null, current = null, active = -1, checkedSource;
     list.id = 'xj-completions-' + (++nextId);
     input.setAttribute('aria-controls', list.id);
@@ -280,7 +337,7 @@ var EditorCompletion = (function () {
       var source = input.value, cursor = input.selectionStart;
       hide();
       if (document.activeElement !== input || cursor !== input.selectionEnd) return;
-      var result = suggestions(source, cursor, ext, pre, manual);
+      var result = suggestions(source, cursor, ext, pre, manual, project && project());
       if (!result) return;
       current = result;
       checkedSource = source;

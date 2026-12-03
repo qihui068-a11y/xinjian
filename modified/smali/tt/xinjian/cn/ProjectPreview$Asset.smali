@@ -24,7 +24,7 @@
 .method constructor <init>(Ljava/lang/String;[B)V
     .locals 0
 
-    .line 38
+    .line 46
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     iput-object p1, p0, Ltt/xinjian/cn/ProjectPreview$Asset;->type:Ljava/lang/String;

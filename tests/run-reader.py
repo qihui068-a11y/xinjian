@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -355,6 +357,93 @@ def test_epub(page, fetches):
     print('PASS EPUB metadata, chapters, nav/NCX fallback, local image and inert markup')
 
 
+def long_epub(use_nav):
+    parts = {'META-INF/container.xml': '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'}
+    paths = {'cover': 'cover.xhtml'}
+    points = [('封面', 'cover.xhtml')]
+    def html(body):
+        return '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + body + '</body></html>'
+    parts['cover.xhtml'] = html('<h1>封面</h1>')
+    for number in range(1, 1501):
+        key = 'chapter' + str(number)
+        path = key + '.xhtml'
+        title = f'第{number}章 长篇样本'
+        if number == 1245:
+            parts['chapter1244.xhtml'] = parts['chapter1244.xhtml'].replace(
+                '</body>', '<h1 id="chapter1245">第1245章</h1><p>第二个锚点正文</p></body>')
+            points.append(('第一千二百四十五章 多锚点', 'chapter1244.xhtml#chapter1245'))
+        else:
+            paths[key] = path
+            extra = '<p>正文段落</p>' * 160 if number == 1244 else ''
+            parts[path] = html(f'<h1 id="{key}">{title}</h1>' + extra)
+            if number != 1246:
+                points.append((title, path + '#' + key))
+    points.append(points[-1])
+    manifest = ''.join(f'<item id="{key}" href="{path}" media-type="application/xhtml+xml"/>' for key,path in paths.items())
+    toc = '<item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' if use_nav else \
+        '<item id="toc" href="index.ncx" media-type="application/x-dtbncx+xml"/>'
+    spine = ''.join(f'<itemref idref="{key}"/>' for key in paths)
+    parts['book.opf'] = '<package><metadata><title>千五目录</title></metadata><manifest>' + manifest + toc + \
+        '</manifest><spine toc="toc">' + spine + '</spine></package>'
+    if use_nav:
+        parts['nav.xhtml'] = html('<nav><ol>' + ''.join(f'<li><a href="{href}">{title}</a></li>' for title,href in points) + '</ol></nav>')
+    else:
+        parts['index.ncx'] = '<ncx><navMap>' + ''.join(
+            f'<navPoint><navLabel><text>{title}</text></navLabel><content src="{href}"/></navPoint>' for title,href in points) + '</navMap></ncx>'
+    output = BytesIO()
+    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+        for path, value in parts.items():
+            archive.writestr(path,value.encode())
+    return output.getvalue()
+
+
+def test_large_toc(page):
+    for use_nav in (True, False):
+        name = '长目录-NAV.epub' if use_nav else '长目录-NCX.epub'
+        data = long_epub(use_nav)
+        with ZipFile(BytesIO(data)) as archive:
+            entries = {path: encoded(archive.read(path)) for path in archive.namelist()}
+        page.evaluate('''([name, entries, size]) => {
+          const oldEntry = XinJianBridge.bookEntry, oldSize = XinJianBridge.bookSize;
+          XinJianBridge.bookEntry = (book, path, mime) => book === name ? entries[path] || null : oldEntry(book, path, mime);
+          XinJianBridge.bookSize = book => book === name ? size : oldSize(book);
+          Books.save(name, {index:1243,path:"chapter1243.xhtml",fraction:0});
+          Nav.go('reader', {name});
+        }''', [name, entries, len(data)])
+        body = page.locator('.reader-content')
+        expect(body).to_contain_text('第1243章')
+        show_chrome(page)
+        page.get_by_role('button', name='目录', exact=True).click()
+        panel = page.get_by_role('dialog', name='目录')
+        expect(panel.locator('.reader-toc-book')).to_contain_text('1501')
+        expect(panel.locator('[aria-current=true]')).to_contain_text('第1243章')
+        assert panel.locator('.reader-toc-item').count() < 50
+        search = panel.get_by_role('searchbox')
+        search.fill('1245')
+        expect(panel.locator('.reader-toc-item')).to_have_count(1)
+        expect(panel.locator('.reader-toc-item')).to_contain_text('第一千二百四十五章')
+        search.fill('一千二百四十五')
+        panel.locator('.reader-toc-item').click()
+        expect(body).to_contain_text('第二个锚点正文')
+        expect(page.locator('.reader-chapter-name')).to_contain_text('第一千二百四十五章')
+        page.locator('[data-act=chapterPrev]').click()
+        expect(page.locator('.reader-chapter-name')).to_contain_text('第1244章')
+        page.locator('[data-act=chapterNext]').click()
+        expect(page.locator('.reader-chapter-name')).to_contain_text('第一千二百四十五章')
+        page.get_by_role('button', name='目录', exact=True).click()
+        expect(panel.locator('[aria-current=true]')).to_contain_text('第一千二百四十五章')
+        search.fill('封面')
+        expect(panel.locator('[aria-current=true]')).to_have_count(0)
+        search.fill('')
+        expect(panel.locator('[aria-current=true]')).to_contain_text('第一千二百四十五章')
+        search.fill('1246')
+        expect(panel.locator('.reader-toc-item')).to_contain_text('第 1246 章')
+        panel.locator('.reader-toc-item').click()
+        expect(body).to_contain_text('第1246章')
+        close_reader(page)
+        print('PASS 1500 EPUB chapters with', 'NAV' if use_nav else 'NCX', 'search, multiple anchors, spine fallback and legacy location')
+
+
 def test_reader_093(page):
     text = page.locator('.reader-content')
     scroll = page.locator('.reader-scroll')
@@ -696,12 +785,15 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.environ.get('XJ_CHROMIUM') or shutil.which('chromium'))
     page, external_fetches = mobile_page(browser)
     try:
-        test_text(page)
-        test_epub(page, external_fetches)
-        test_reader_093(page)
-        test_community(page)
-        test_live_settings(page)
-        test_gestures_and_large_text(page)
-        test_shelf(page)
+        if os.environ.get('XJ_READER_CASE') == 'long-toc':
+            test_large_toc(page)
+        else:
+            test_text(page)
+            test_epub(page, external_fetches)
+            test_reader_093(page)
+            test_community(page)
+            test_live_settings(page)
+            test_gestures_and_large_text(page)
+            test_shelf(page)
     finally:
         browser.close()

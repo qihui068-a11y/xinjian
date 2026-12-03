@@ -9,18 +9,30 @@ var EditorAdapter = (function () {
     return {anchor: clamp(anchor), head: clamp(head)};
   }
 
+  function zoomScroll(node, area, ratio, point) {
+    const rect = area.getBoundingClientRect();
+    const left = Math.max(0, point.x - rect.left), top = Math.max(0, point.y - rect.top);
+    const x = (node.scrollLeft + left) * ratio, y = (node.scrollTop + top) * ratio;
+    return function () {
+      const next = area.getBoundingClientRect();
+      node.scrollLeft = x - Math.max(0, point.x - next.left);
+      node.scrollTop = y - Math.max(0, point.y - next.top);
+    };
+  }
+
   function light(host, saved, notify, settings) {
     const pane = document.createElement('div');
     pane.className = 'pro-light-editor';
-    pane.innerHTML = '<div class="pro-line-numbers" aria-hidden="true"></div><pre aria-hidden="true"></pre>' +
+    pane.innerHTML = '<div class="pro-line-numbers" aria-hidden="true"></div><canvas class="pro-code-marks" aria-hidden="true"></canvas><pre aria-hidden="true"></pre>' +
       '<textarea aria-label="工程代码编辑区" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>' +
       '<div class="editor-completion pro-completion" role="listbox" aria-label="代码补全" hidden></div>';
     const input = pane.querySelector('textarea');
     const highlight = pane.querySelector('pre');
     const numbers = pane.querySelector('.pro-line-numbers');
-    const completion = EditorCompletion.attach(input, pane.querySelector('.pro-completion'), write);
+    const marks = pane.querySelector('.pro-code-marks');
+    const completion = EditorCompletion.attach(input, pane.querySelector('.pro-completion'), write, saved.completionProject);
     let language = saved.language, text = saved.text, composing = false, compositionStart = null;
-    let frame = 0, draw = true, readonly = false;
+    let frame = 0, draw = true, readonly = false, issue = -1, rows = [], opaque = [];
     const undo = saved.undo || [], redo = saved.redo || [];
 
     function selection() {
@@ -38,6 +50,70 @@ var EditorAdapter = (function () {
       highlight.scrollLeft = input.scrollLeft;
       numbers.scrollTop = input.scrollTop;
     }
+    function decorate() {
+      const width = input.clientWidth, height = input.clientHeight;
+      const visible = width && height && rows.length && !pane.classList.contains('pro-code-plain');
+      marks.hidden = !visible;
+      if (!visible) return;
+      const scale = window.devicePixelRatio || 1;
+      if (marks.width !== Math.ceil(width * scale)) marks.width = Math.ceil(width * scale);
+      if (marks.height !== Math.ceil(height * scale)) marks.height = Math.ceil(height * scale);
+      const ctx = marks.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0,0,width,height);
+      const css = getComputedStyle(input), lineHeight = parseFloat(css.lineHeight);
+      const rgb = css.getPropertyValue('--fg-rgb').trim() || '127,127,127';
+      ctx.font = css.fontSize + ' ' + css.fontFamily;
+      const originX = 10 - input.scrollLeft, originY = 9 - input.scrollTop;
+      const lineAt = at => {
+        let low = 0, high = rows.length;
+        while (low + 1 < high) {
+          const mid = (low + high) >> 1;
+          if (rows[mid] <= at) low = mid; else high = mid;
+        }
+        return low;
+      };
+      const tint = (row, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, originY + row * lineHeight, width, lineHeight);
+      };
+      if (settings.activeLine) tint(lineAt(input.selectionEnd), 'rgba(' + rgb + ',.065)');
+      if (issue >= 0) tint(lineAt(issue), 'rgba(218,79,65,.17)');
+      if (settings.indentGuides && !input.wrap.includes('soft')) {
+        ctx.fillStyle = 'rgba(' + rgb + ',.20)';
+        const first = Math.max(0, Math.floor(-originY / lineHeight));
+        const last = Math.min(rows.length, first + Math.ceil(height / lineHeight) + 1);
+        const unit = settings.tabSize, columnWidth = ctx.measureText(' ').width;
+        for (let line = first; line < last; line++) {
+          const indent = /^[ \t]*/.exec(text.slice(rows[line], rows[line+1] || text.length))[0];
+          let columns = 0;
+          for (const char of indent) columns += char === '\t' ? unit - columns % unit : 1;
+          for (let column = 0; column < columns; column += unit) {
+            ctx.fillRect(originX + column * columnWidth, originY + line * lineHeight, 1, lineHeight);
+          }
+        }
+      }
+      if (!settings.matchBrackets || input.selectionStart !== input.selectionEnd) return;
+      const braces = '()[]{}';
+      const skip = at => opaque.some(range => at >= range[0] && at < range[1]);
+      let at = input.selectionStart, id = braces.indexOf(text.charAt(at - 1));
+      if (at && id >= 0) at--; else id = text[at] ? braces.indexOf(text[at]) : -1;
+      if (id < 0 || !text[at] || skip(at)) return;
+      const direction = id % 2 ? -1 : 1, peer = braces[id ^ 1], own = braces[id];
+      let depth = 1;
+      for (let pos = at + direction; pos >= 0 && pos < text.length && Math.abs(pos - at) <= 4096; pos += direction) {
+        if (text[pos] !== own && text[pos] !== peer || skip(pos)) continue;
+        if (text[pos] === own) depth++; else depth--;
+        if (depth) continue;
+        ctx.fillStyle = 'rgba(' + rgb + ',.23)';
+        for (const offset of [at,pos]) {
+          const row = lineAt(offset), before = text.slice(rows[row],offset).replace(/\t/g, ' '.repeat(settings.tabSize));
+          ctx.fillRect(originX + ctx.measureText(before).width, originY + row * lineHeight, ctx.measureText(text[offset]).width, lineHeight);
+        }
+        break;
+      }
+    }
     function paint() {
       if (frame) return;
       frame = requestAnimationFrame(function () {
@@ -46,15 +122,28 @@ var EditorAdapter = (function () {
           const plain = text.length > 160000 || input.wrap === 'soft';
           pane.classList.toggle('pro-code-plain', plain);
           highlight.innerHTML = plain ? '' : HL.highlight(text, language) + '\u200b';
+          rows = plain ? [] : [0];
+          opaque = [];
+          if (!plain) {
+            for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at+1)) rows.push(at+1);
+            let offset = 0;
+            for (const node of highlight.childNodes) {
+              const end = offset + node.textContent.length;
+              if (node.matches?.('.tk-s,.tk-c,.tk-r')) opaque.push([offset,end]);
+              offset = end;
+            }
+          }
           const lines = !settings.lineNumbers || plain ? 0 : text.split('\n').length;
           numbers.hidden = !lines;
           if (numbers.dataset.lines !== String(lines)) {
             numbers.dataset.lines = lines;
             numbers.textContent = Array.from({length: lines}, (_, i) => i + 1).join('\n');
+            pane.style.setProperty('--pro-gutter', lines ? 'calc(' + Math.max(2, String(lines).length) + 'ch + 12px)' : '0px');
           }
           draw = false;
         }
         sync();
+        decorate();
         if (!composing && !readonly && settings.autocomplete) completion.render(highlight, language);
       });
     }
@@ -81,6 +170,7 @@ var EditorAdapter = (function () {
         compositionStart = null;
       }
       text = next;
+      issue = -1;
       previous = current;
       draw = true;
       paint();
@@ -120,6 +210,7 @@ var EditorAdapter = (function () {
       }
     });
     input.addEventListener('compositionstart', function () {
+      completion.hide();
       composing = true;
       compositionStart = {text, selection: selection()};
     });
@@ -131,7 +222,8 @@ var EditorAdapter = (function () {
       if (!composing && settings.autocomplete) completion.request(false);
       change(!composing);
     });
-    input.addEventListener('scroll', sync, {passive: true});
+    input.addEventListener('scroll', function () { sync(); paint(); }, {passive: true});
+    for (const event of ['click','select','keyup']) input.addEventListener(event, paint);
     input.addEventListener('keydown', function (event) {
       if (event.isComposing || composing || readonly) return;
       if (settings.autocomplete && completion.key(event)) return;
@@ -196,8 +288,16 @@ var EditorAdapter = (function () {
       },
       setLanguage: ext => { language = ext; draw = true; paint(); },
       setTheme: () => {},
+      markIssue: offset => { issue = offset; paint(); },
       setReadOnly: value => { readonly = input.readOnly = value; },
       configure: update,
+      zoom: function (size, ratio, point) {
+        const restore = zoomScroll(input, input, ratio, point);
+        pane.style.setProperty('--pro-code-size', size + 'px');
+        restore();
+        sync();
+        paint();
+      },
       isComposing: () => composing,
       undo: () => operation(undo, redo, true), redo: () => operation(redo, undo, false),
       snapshot: () => ({text: input.value, selection: selection(), scroll: {top: input.scrollTop, left: input.scrollLeft}, undo, redo}),
@@ -248,5 +348,5 @@ var EditorAdapter = (function () {
     }
     return complete(light(host, file, listener, settings));
   }
-  return {mount, range};
+  return {mount, range, zoomScroll};
 })();

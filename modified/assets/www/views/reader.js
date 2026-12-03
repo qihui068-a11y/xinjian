@@ -104,6 +104,21 @@ VIEWS.reader = function (el, params) {
     return pin;
   }
 
+  var chapterRows = new Map(), anchorOffsets = new Map();
+
+  function indexAnchors() {
+    anchorOffsets.clear();
+    if (format !== 'epub') return;
+    var walker = document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    var node, offset = 0;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === 3) offset += node.length;
+      else if (node.dataset.bookAnchor && !anchorOffsets.has(node.dataset.bookAnchor)) {
+        anchorOffsets.set(node.dataset.bookAnchor, offset);
+      }
+    }
+  }
+
   function updateControls() {
     if (!book || !ready) return;
     var pages = paged(), count = book.sections.length;
@@ -111,6 +126,7 @@ VIEWS.reader = function (el, params) {
     var fits = pages ? pageCount === 1 : !maxScroll();
     var overall = Math.round((index + (index === count - 1 && fits ? 1 : fraction)) / count * 100);
     var chapter = currentChapter(), target = chapterPreview == null ? chapter : chapterPreview;
+    if (chapter < 0 || !chapters[target]) return;
     var chapterLabel = chapters[target].title;
     if (chapterTitle.textContent !== chapters[chapter].title) chapterTitle.textContent = chapters[chapter].title;
     if (chapterName.textContent !== chapterLabel) chapterName.textContent = chapterLabel;
@@ -129,6 +145,27 @@ VIEWS.reader = function (el, params) {
   }
 
   function currentChapter() {
+    if (format === 'epub') {
+      var rows = chapterRows.get(index);
+      if (!rows || !rows.length) return -1;
+      if (rows.length === 1) return rows[0];
+      var pin = position();
+      if (pin.anchor) {
+        var exact = rows.find(function (row) { return chapters[row].anchor === pin.anchor; });
+        if (exact !== undefined) return exact;
+      }
+      var offset = Number.isFinite(pin.textOffset) ? pin.textOffset : 0;
+      var best = rows[0], bestOffset = -1;
+      for (var row of rows) {
+        var id = chapters[row].anchor;
+        var at = id ? anchorOffsets.get(id) : 0;
+        if (at !== undefined && at <= offset && at > bestOffset) {
+          best = row;
+          bestOffset = at;
+        }
+      }
+      return best;
+    }
     var low = 0, high = chapters.length;
     while (low + 1 < high) {
       var middle = (low + high) >> 1;
@@ -142,7 +179,7 @@ VIEWS.reader = function (el, params) {
     if (!ready || !chapters[target]) return;
     flushTurn();
     var item = chapters[target];
-    activate({ index: item.index, anchor: item.anchor, fraction: 0 }, Math.sign(item.index - index));
+    activate({ index: item.index, anchor: item.anchor, fraction: 0 }, Math.sign(target - currentChapter()));
   }
 
   function persist() {
@@ -247,6 +284,7 @@ VIEWS.reader = function (el, params) {
       }
       content.replaceChildren();
       if (chapter) content.appendChild(chapter);
+      indexAnchors();
       oldUrls.forEach(function (url) { URL.revokeObjectURL(url); });
     }
     ready = true;
@@ -317,8 +355,12 @@ VIEWS.reader = function (el, params) {
       var active = format === 'epub' ? EpubReader.open(name) : await Books.textBook(name, encoding, current);
       if (!active || !current()) return;
       book = active;
-      chapters = format === 'txt' ? book.toc : book.sections.map(function (section, i) {
-        return { title: section.title, index: i };
+      chapters = book.toc;
+      chapterRows.clear();
+      chapters.forEach(function (item, row) {
+        var rows = chapterRows.get(item.index);
+        if (!rows) chapterRows.set(item.index, [row]);
+        else rows.push(row);
       });
       chapterPreview = null;
       title.textContent = format === 'txt' ? book.title.replace(/\.txt$/i, '') : book.title;
@@ -607,10 +649,32 @@ VIEWS.reader = function (el, params) {
     update();
   }
 
+  function chapterNumber(text) {
+    var number = '0-9零〇一二两三四五六七八九十百千万';
+    var title = new RegExp('^第\\s*([' + number + ']+)\\s*[章节回话卷]').exec(text);
+    var raw = title ? title[1] : new RegExp('^(?:第\\s*)?([' + number + ']+)(?:\\s*[章节回话卷])?$').exec(text)?.[1];
+    if (!raw) return null;
+    if (/^\d+$/.test(raw)) return Number(raw);
+    var digits = '零一二三四五六七八九', units = {十:10, 百:100, 千:1000};
+    raw = raw.replace(/〇/g, '零').replace(/两/g, '二');
+    if (!/[十百千万]/.test(raw)) return Number(Array.from(raw, function (char) { return digits.indexOf(char); }).join(''));
+    var total = 0, part = 0, digit = 0;
+    for (var char of raw) {
+      if (char === '万') { total += (part + digit) * 10000; part = digit = 0; }
+      else if (units[char]) { part += (digit || 1) * units[char]; digit = 0; }
+      else digit = digits.indexOf(char);
+    }
+    return total + part + digit;
+  }
+
   function tableOfContents(trigger) {
     if (!book) return;
     var height = 54, frameId = 0, list = book.toc, filtered = list;
-    var current = Math.max(0, list.findIndex(function (item) { return item.index === chapters[currentChapter()].index; }));
+    var current = currentChapter();
+    var searchable = list.map(function (item) {
+      var title = item.title.normalize('NFKC').toLowerCase();
+      return {item: item, title: title, number: chapterNumber(title)};
+    });
     var panel = feature(trigger, '目录',
       '<p class="reader-toc-book">' + esc(book.title) + ' · ' + list.length + ' 章</p>' +
       '<label class="reader-toc-search">' + svg('search') +
@@ -619,6 +683,9 @@ VIEWS.reader = function (el, params) {
       'reader-toc-sheet', function () { cancelAnimationFrame(frameId); });
     var input = panel.body.querySelector('input'), viewport = panel.body.querySelector('.reader-toc-list');
     var track = viewport.firstElementChild;
+    function centerCurrent() {
+      viewport.scrollTop = Math.max(0, current * height - viewport.clientHeight / 2 + height / 2);
+    }
     function render() {
       var first = Math.max(0, Math.floor(viewport.scrollTop / height) - 4);
       var last = Math.min(filtered.length, first + Math.ceil(viewport.clientHeight / height) + 9);
@@ -632,12 +699,13 @@ VIEWS.reader = function (el, params) {
     }
     input.addEventListener('input', function () {
       var query = input.value.trim().normalize('NFKC').toLowerCase();
-      var numbered = query.match(/^(?:第\s*)?(\d+)(?:\s*[章节回])?$/);
-      filtered = list.filter(function (item, i) {
-        return !query || item.title.normalize('NFKC').toLowerCase().includes(query) || numbered && Number(numbered[1]) === i + 1;
-      });
+      var number = /^(?:第\s*)?[\d零〇一二两三四五六七八九十百千万]+(?:\s*[章节回话卷])?$/.test(query) ? chapterNumber(query) : null;
+      filtered = query ? searchable.filter(function (entry) {
+        return number === null ? entry.title.includes(query) : entry.number === number;
+      }).map(function (entry) { return entry.item; }) : list;
       viewport.scrollTop = 0;
       render();
+      if (!query) { centerCurrent(); render(); }
     });
     viewport.addEventListener('scroll', function () {
       cancelAnimationFrame(frameId);
@@ -648,11 +716,11 @@ VIEWS.reader = function (el, params) {
       if (!row) return;
       var item = filtered[Number(row.dataset.chapterRow)];
       panel.close(function () {
-        if (!disposed) activate({ index: item.index, anchor: item.anchor, fraction: 0 }, Math.sign(item.index - index));
+        if (!disposed) goChapter(list.indexOf(item));
       });
     });
     render();
-    viewport.scrollTop = Math.max(0, current * height - viewport.clientHeight / 2 + height / 2);
+    centerCurrent();
     render();
   }
 
@@ -1035,7 +1103,6 @@ VIEWS.reader = function (el, params) {
     updateControls();
   });
   scroll.addEventListener('scroll', function () {
-    updateControls();
     clearTimeout(saveTimer);
     if (ready) {
       if (!layoutPosition && dimensions === scroll.clientWidth + ':' + scroll.clientHeight) {
@@ -1044,6 +1111,7 @@ VIEWS.reader = function (el, params) {
       }
       saveTimer = setTimeout(persist, 650);
     }
+    updateControls();
   }, { passive: true });
   scroll.addEventListener('wheel', userPosition, { passive: true });
   scroll.addEventListener('keydown', function (event) {

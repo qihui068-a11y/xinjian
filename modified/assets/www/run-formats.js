@@ -15,6 +15,23 @@ var RunFormats = (function () {
   register('bfh', 'BFH · C 兼容模式', 'gcc-13.2.0-c');
   register('java', 'Java', 'openjdk-jdk-22+36');
 
+  var javaStreams = ['out', 'err'].map(function (stream) {
+    return 'java.lang.System.set' + (stream === 'out' ? 'Out' : 'Err') +
+      '(new java.io.PrintStream(java.lang.System.' + stream + ', true, java.nio.charset.StandardCharsets.UTF_8));';
+  }).join(' ');
+
+  function javaTokens(source) {
+    return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+      function (value) { return value.replace(/[^\r\n]/g, ' '); });
+  }
+
+  function javaInline(source, tokens) {
+    var start = /\bvoid\s+main\s*\([^)]*\)\s*(?:throws\s+[\w$.\s,]+)?\{/.exec(tokens || javaTokens(source));
+    if (!start) return source;
+    var at = start.index + start[0].length;
+    return source.slice(0, at) + ' ' + javaStreams + ' ' + source.slice(at);
+  }
+
   // 工程没有 BF 执行规范，兼容模式只编译 C 风格代码、标准库头和嵌套注释。
   function bfSource(source) {
     var parts = [];
@@ -69,16 +86,19 @@ var RunFormats = (function () {
     if (ext === 'cpp') out.options = 'c++17';
     if (ext !== 'java') return out;
     // 服务固定编译 prog.java。按 public 类型名提交附加源文件，保留原文和行号。
-    var tokens = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, ' ');
+    var tokens = javaTokens(source);
     var type = /\bpublic\s+(?:(?:final|abstract|strictfp|sealed|non-sealed|static)\s+)*(?:class|interface|record|enum)\s+([\w$\u0080-\uFFFF]+)/.exec(tokens);
-    if (!type) return out;
     var pkg = /\bpackage\s+([\w$\u0080-\uFFFF]+(?:\s*\.\s*[\w$\u0080-\uFFFF]+)*)\s*;/.exec(tokens);
     var prefix = pkg ? pkg[1].replace(/\s/g, '') + '.' : '';
-    var main = prefix + type[1];
+    var main = type && prefix + type[1];
+    if (!main || main === 'prog') {
+      out.code = javaInline(source, tokens);
+      return out;
+    }
     var launcher = type[1] === 'XjLauncher' ? 'XjStart' : 'XjLauncher';
-    if (main === 'prog') return out;
     out.codes = [{ file: main.replace(/\./g, '/') + '.java', code: source }];
-    out.code = 'class ' + launcher + ' { public static void main(String[] args) throws Throwable { ' + main + '.main(args); } }';
+    out.code = 'class ' + launcher + ' { public static void main(String[] args) throws Throwable { ' +
+      javaStreams + ' ' + main + '.main(args); } }';
     return out;
   }
 
@@ -102,5 +122,5 @@ var RunFormats = (function () {
     if (error) throw new Error(error.textContent.trim());
     return 'XML 格式正确 · 根元素 ' + doc.documentElement.nodeName;
   }
-  return { compilers: compilers, label: label, payload: payload, jsonSource: jsonSource, validate: validate };
+  return { compilers: compilers, label: label, payload: payload, javaInline: javaInline, jsonSource: jsonSource, validate: validate };
 })();

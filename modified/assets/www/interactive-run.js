@@ -51,7 +51,7 @@ var InteractiveRun = (function () {
         type: 'init',
         language: runtime.language,
         version: '*',
-        files: [{ name: runtime.filename, content: job.source }],
+        files: [{ name: runtime.filename, content: runtime.language === 'java' ? RunFormats.javaInline(job.source) : job.source }],
         run_timeout: 60000,
         compile_memory_limit: memory,
         run_memory_limit: memory

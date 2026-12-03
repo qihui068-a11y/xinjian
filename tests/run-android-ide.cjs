@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-process.env.XJ_ANDROID_PACKAGE = 'tt.xinjian.cn.idetest';
+process.env.XJ_ANDROID_PACKAGE ||= 'tt.xinjian.cn.idetest';
 const device = require('../experiments/codemirror-mobile/android.cjs');
 const ready = {ready:'window.Nav && window.Projects && window.IDEProjectRun'};
 const editor = '.pro-light-editor textarea';
@@ -23,7 +23,7 @@ async function openProject(c, project) {
 }
 async function openFile(c, path) {
   const selector = '[data-open="' + path + '"]';
-  await c.click('.pro-top [data-ide=tree]');
+  if (await c.evalJS('document.querySelector(".pro-explorer").hidden')) await c.click('.pro-top [data-ide=tree]');
   await c.until('!document.querySelector(".pro-explorer").hidden');
   await device.wait(280);
   await c.click(selector);
