@@ -9,14 +9,18 @@ import shutil
 import subprocess
 
 repo = Path(__file__).resolve().parent.parent
+config_relative = Path('modified/apktool.yml')
+version_config = (repo / config_relative).read_text(encoding='utf-8')
+formal_version = re.search(r'(?m)^  versionName: (\d+\.\d+\.\d+)$', version_config).group(1)
+formal_code = int(re.search(r'(?m)^  versionCode: (\d+)$', version_config).group(1))
 parser = ArgumentParser(description=__doc__)
 parser.add_argument('--apktool', required=True, type=Path)
 parser.add_argument('--build-tools', required=True, type=Path)
 parser.add_argument('--runtime-apk', required=True, type=Path)
 parser.add_argument('--dev-keystore', required=True, type=Path)
 parser.add_argument('--output', required=True, type=Path)
-parser.add_argument('--test-version', default='0.9.5-ide.test')
-parser.add_argument('--test-code', type=int, default=44)
+parser.add_argument('--test-version', default=f'{formal_version}-ide.test')
+parser.add_argument('--test-code', type=int, default=formal_code)
 parser.add_argument('--test-package', default='tt.xinjian.cn.idetest')
 args = parser.parse_args()
 version = args.test_version
@@ -57,12 +61,11 @@ with TemporaryDirectory(prefix='xj-pro-ide-') as directory:
         r'\s*</intent-filter>\n', '', xml)
     assert count == 1
     manifest.write_text(xml, encoding='utf-8')
-    config = staged/'apktool.yml'
-    text = config.read_text(encoding='utf-8')
-    text, count = re.subn(r'(?m)^  versionName: 0\.9\.5$', '  versionName: ' + version, text)
+    config = root / config_relative
+    text, count = re.subn(r'(?m)^  versionName: [^\n]+$', '  versionName: ' + version, version_config)
     assert count == 1
-    text, count = re.subn(r'(?m)^  versionCode: 44$', '  versionCode: ' + str(args.test_code), text)
-    assert count == 1 and args.test_code >= 44
+    text, count = re.subn(r'(?m)^  versionCode: \d+$', '  versionCode: ' + str(args.test_code), text)
+    assert count == 1 and args.test_code >= formal_code
     config.write_text(text, encoding='utf-8')
 
     def run(command, **options):
