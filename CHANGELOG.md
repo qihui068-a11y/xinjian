@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.9.7
+
+- 工程管理接入 JGit 7.8.1，支持初始化、公开 HTTPS 克隆、Git Bundle 导入、暂存、差异、提交、历史、分支与冲突处理。
+- IDE 新增工程全局搜索、快速打开、目录 Git 状态和单文件差异的 FUO 分析入口。GitHub 面板支持公开仓库搜索和 README。
+- Git 入口开放给 Android 11 及以上。GitHub 设备授权、私有克隆和 GitHub 写入仍待使用已配置的 App 和测试仓库验收。
+- 正式 APK 继续使用原应用 ID 与发布签名，Android 版本代码为 `46`。可以从 0.9.6 在应用内更新。
+
 ## 0.9.6
 
 - Web 工程预览的 JS 与 ES Modules 使用单一 JavaScript 响应头并明确 UTF-8 编码。新增可按需开启的本地资源请求和 WebView 控制台诊断。

@@ -28,7 +28,7 @@
 
 - 基础 Git 及 GitHub 功能依赖原生 Java 的 JGit。文件系统按项目隔离，工作区限 4096 项、64 MiB，单文件限 8 MiB，网传 pack 限 128 MiB，单个传输对象限 32 MiB。克隆拒绝检出符号链接和子模块。
 - 代码差异使用统一视图。重命名当前按 Git 的删除和新增展示。全局搜索支持 UTF-8 文本及字面匹配选项。在线 FUO Diff 分析、极限仓库配额、各 Android 版本及平板布局尚待专项验收。
-- 正式发布仍为 0.9.6。0.9.7 真机验收使用独立开发分支和测试预发行 `0.9.7-git-test`。[测试预发行](https://github.com/qihui068-a11y/xinjian/releases/tag/0.9.7-git-test)
+- 0.9.7 正式发布使用 `v0.9.7`，基于已验收的 Git 工作区提交。并存测试预发行 `0.9.7-git-test` 保留用于历史对照。[正式版](https://github.com/qihui068-a11y/xinjian/releases/tag/v0.9.7) · [测试预发行](https://github.com/qihui068-a11y/xinjian/releases/tag/0.9.7-git-test)
 
 ### 构建与复测
 
