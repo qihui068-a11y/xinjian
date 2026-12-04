@@ -14,8 +14,10 @@ VIEWS.ide = function (el, params) {
   const jobs = new Map();
   const updates = new AbortController();
   let active, adapter, info, dead = false, ticket = 0, busy = false, runIssue, pendingRun = 0;
+  let diagnosticEntry, diagnosticEpochs = new Map();
   let applying = false;
   let gitReady = false, gitState, gitMarkers = new Map(), gitFolders = new Set(), gitRefreshTimer, gitRunning = false;
+  let gitLineTimer, gitLineTicket = 0;
   let treeLimit = 160, selecting = false;
   let runTab = 'terminal', saveIssue = '';
   const config = Object.assign({mode: settings.runMode, args: [], stdin: '', cwd: '', interactive: true}, saved.run);
@@ -66,6 +68,7 @@ VIEWS.ide = function (el, params) {
   }, get('[data-ide=stop]'), function (issue) {
     runIssue = issue;
     renderIssue();
+    showDiagnostics();
   }, function (running) {
     get('[data-ide=run]').disabled = running;
   });
@@ -76,6 +79,31 @@ VIEWS.ide = function (el, params) {
   el.style.setProperty('--pro-panel-height', currentHeight + '%');
   el.style.setProperty('--pro-terminal-size', settings.terminalSize + 'px');
   let layoutTimer = 0;
+
+  function showDiagnostics() {
+    if (!adapter?.setDiagnostics || !active || adapter.isComposing()) return;
+    const matches = runIssue && (runIssue.path || diagnosticEntry) === active.path &&
+      (!diagnosticEpochs.has(active.path) || diagnosticEpochs.get(active.path) === active.epoch);
+    adapter.setDiagnostics(matches ? [runIssue] : []);
+  }
+
+  function refreshGitLines() {
+    clearTimeout(gitLineTimer);
+    const token = ++gitLineTicket;
+    if (!gitState?.initialized || !settings.gitLines || !active || !adapter?.setGitLines || dead || gitRunning) return;
+    const file = active, editor = adapter, epoch = file.epoch, mark = gitMarkers.get(file.path);
+    if (model.isDirty(file) || !mark || ['·', 'D', 'U'].includes(mark)) { editor.setGitLines([]); return; }
+    gitLineTimer = setTimeout(async () => {
+      try {
+        if (dead || gitRunning || token !== gitLineTicket || editor !== adapter || file.epoch !== epoch) return;
+        const result = await GitService.run('diff', id, {mode:'head', path:file.path});
+        if (dead || gitRunning || token !== gitLineTicket || editor !== adapter ||
+            file.epoch !== epoch || model.isDirty(file) || editor.isComposing()) return;
+        const lines = result.truncated ? [] : GitWorkspaceUI.lineChanges(result.patch || '', editor.lineCount());
+        editor.setGitLines(lines);
+      } catch (_) { /* A Git task or external edit can make this snapshot obsolete. */ }
+    }, 170);
+  }
 
   function updateGit(state) {
     if (dead) return;
@@ -92,6 +120,7 @@ VIEWS.ide = function (el, params) {
       renderTree();
       renderTabs();
     }
+    refreshGitLines();
   }
   function refreshGitSoon(delay = 350) {
     if (!gitReady || gitRunning || dead) return;
@@ -112,7 +141,9 @@ VIEWS.ide = function (el, params) {
       title:info.name,
       status:updateGit,
       drafts:() => [...model.files.values()].some(model.isDirty),
-      openFile,
+      async openFile(path, line) {
+        if (await openFile(path) && line) gotoLine(line, 1, false, false);
+      },
       active:() => active?.path,
       review(path, patch) { showPanel('fuo'); return fuo.reviewDiff(path, patch); },
       async before(operation, options, rewrites) {
@@ -126,6 +157,8 @@ VIEWS.ide = function (el, params) {
         gitRunning = applying = true;
         adapter?.setReadOnly(true);
         clearTimeout(gitRefreshTimer);
+        clearTimeout(gitLineTimer);
+        ++gitLineTicket;
         if (needsSave) {
           for (const file of model.files.values()) clearJobs(file);
           await model.saveAll();
@@ -158,6 +191,7 @@ VIEWS.ide = function (el, params) {
         if (!gitRunning) return;
         gitRunning = applying = false;
         adapter?.setReadOnly(false);
+        refreshGitSoon();
       }
     });
   }
@@ -171,7 +205,7 @@ VIEWS.ide = function (el, params) {
     layoutTimer = setTimeout(function () { capture(false); layout(); }, 300);
   }
   function tabState(file) {
-    viewPositions.set(file.path, {selection: file.selection, scroll: file.scroll});
+    viewPositions.set(file.path, {selection: file.selection, scroll: file.scroll, language: file.manualLanguage});
   }
   function capture(checkpoint) {
     if (!adapter || !active || adapter.isComposing()) return;
@@ -199,10 +233,14 @@ VIEWS.ide = function (el, params) {
       refreshGitSoon();
     }
     if (active) {
-      const cursor = adapter ? adapter.getCursor() : 0;
-      const chunks = active.text.slice(0, cursor).split('\n');
-      get('[data-caret]').textContent = chunks.length + ':' + (chunks[chunks.length - 1].length + 1);
-      get('[data-ide-language]').textContent = active.language.toUpperCase() + (adapter && adapter.kind === 'cm6' ? ' · CM6 实验' : ' · 轻量');
+      let position = adapter?.cursorLine?.();
+      if (!position) {
+        const chunks = active.text.slice(0, adapter?.getCursor() || 0).split('\n');
+        position = {line:chunks.length, column:chunks[chunks.length - 1].length + 1};
+      }
+      get('[data-caret]').textContent = position.line + ':' + position.column;
+      get('[data-ide-language]').textContent = adapter?.kind === 'cm6' ?
+        adapter.languageName() + ' · CM6 实验' : active.language.toUpperCase() + ' · 轻量';
     } else {
       get('[data-caret]').textContent = '';
       get('[data-ide-language]').textContent = '';
@@ -231,7 +269,10 @@ VIEWS.ide = function (el, params) {
     saveLayoutSoon();
   }
   function afterEdit(finished) {
-    if (!applying && finished && capture(false)) changeFile(active, true);
+    if (!applying && finished && capture(false)) {
+      changeFile(active, true);
+      if (runIssue) queueMicrotask(showDiagnostics);
+    }
   }
 
   function renderTabs() {
@@ -356,7 +397,9 @@ VIEWS.ide = function (el, params) {
     try {
       const file = await model.open(path, viewPositions.get(path));
       if (dead || change !== ticket) return false;
-      file.language = path.includes('.') ? path.split('.').pop().toLowerCase() : 'txt';
+      file.extension = path.includes('.') ? path.split('.').pop().toLowerCase() : 'txt';
+      file.manualLanguage = viewPositions.get(path)?.language;
+      file.language = settings.engine === 'cm6' && file.manualLanguage || file.extension;
       file.completionProject = () => ({path:file.path, nodes:info.nodes});
       if (file.undo && file.lightText !== file.text) { file.undo = []; file.redo = []; }
       host.append(mount);
@@ -366,6 +409,7 @@ VIEWS.ide = function (el, params) {
         if (settings.engine !== 'cm6') throw error;
         settings.engine = 'light';
         IDEState.savePreferences(settings);
+        file.language = file.extension;
         mount.replaceChildren();
         next = await EditorAdapter.mount(mount, file, afterEdit, settings);
         toast('CodeMirror 加载失败，已回到轻量编辑器');
@@ -387,6 +431,8 @@ VIEWS.ide = function (el, params) {
       renderTree();
       renderSymbols();
       refresh(active);
+      showDiagnostics();
+      refreshGitLines();
       layout();
       if (file.conflict) toast('检测到磁盘内容变化，已保留恢复的草稿');
       return true;
@@ -618,15 +664,18 @@ VIEWS.ide = function (el, params) {
     raw.textContent = issue.message;
     area.append(raw);
   }
-  function gotoLine(line, column, issue) {
+  function gotoLine(line, column, issue, focus = true) {
     if (!adapter) return;
-    const split = adapter.getText().split('\n');
-    const index = Math.max(0, Math.min(split.length - 1, line - 1));
-    const start = split.slice(0, index).reduce((total, value) => total + value.length + 1, 0);
-    const offset = start + Math.max(0, Math.min(split[index].length, (column || 1) - 1));
-    if (issue) adapter.markIssue?.(start);
+    let offset = adapter.lineOffset?.(line, column || 1);
+    if (offset === undefined) {
+      const split = adapter.getText().split('\n');
+      const index = Math.max(0, Math.min(split.length - 1, line - 1));
+      const start = split.slice(0, index).reduce((total, value) => total + value.length + 1, 0);
+      offset = start + Math.max(0, Math.min(split[index].length, (column || 1) - 1));
+    }
+    if (issue) adapter.markIssue?.(offset);
     adapter.reveal(offset);
-    adapter.focus();
+    if (focus) adapter.focus();
     refresh(active);
   }
   async function applyBatch(changes) {
@@ -653,6 +702,9 @@ VIEWS.ide = function (el, params) {
     if (!info || (adapter && adapter.isComposing())) return toast('请先完成输入或等待工程打开');
     capture(true);
     runIssue = null;
+    diagnosticEntry = config.mode === 'file' ? active?.path : info.entry;
+    diagnosticEpochs = new Map([...model.files].map(([path,file]) => [path,file.epoch]));
+    showDiagnostics();
     renderIssue();
     const generation = ++pendingRun;
     const entry = config.mode === 'file' ? active && active.path : info.entry;
@@ -757,7 +809,8 @@ VIEWS.ide = function (el, params) {
       for (const [key, label] of Object.entries({useTabs:'用 Tab 缩进', indent:'自动缩进',
         symbols:'键盘上沿快捷符号', autosave:'自动保存', matchBrackets:'括号匹配',
         folding:'CM6 实验内核代码折叠', autocomplete:'关键词及片段补全',
-        closeBrackets:'自动闭合括号和引号'})) form.append(settingButton(label, key));
+        closeBrackets:'自动闭合括号和引号', gitLines:'CM6 Git 行级提示',
+        diagnostics:'CM6 运行诊断'})) form.append(settingButton(label, key));
       group('运行设置');
       field(form, '终端字号', 'terminalSize', settings.terminalSize);
       field(form, '默认运行方式', 'runMode', settings.runMode, [['project','运行整个工程'],['file','运行当前文件']]);
@@ -795,12 +848,20 @@ VIEWS.ide = function (el, params) {
     if (adapter && previous !== settings.engine) {
       await openFile(active.path, true);
       if (adapter && adapter.kind !== previous) toast('已保留当前内容和选区，撤销历史按内核保留');
-    } else if (adapter) adapter.configure(settings);
+    } else if (adapter) {
+      adapter.configure(settings);
+      showDiagnostics();
+      refreshGitLines();
+    }
     keyboard();
   }
 
   async function searchSource() {
     if (!adapter) return;
+    if (adapter.search) {
+      if (!adapter.isComposing()) adapter.search();
+      return;
+    }
     const data = await form('查找与替换', function (form) {
       field(form, '查找', 'find', adapter.getSelectedText());
       field(form, '替换文本', 'replace', '');
@@ -827,6 +888,8 @@ VIEWS.ide = function (el, params) {
       {label:'编辑操作',value:'edit'},{label:'运行配置',value:'config'},{label:'工程编辑器设置',value:'settings'},
       {label:'导入文件',value:'import'},{label:'导出工程 ZIP',value:'export'}
     ];
+    if (adapter?.kind === 'cm6') actions.splice(3, 0,
+      {label:'当前文件结构',value:'outline'},{label:'语言模式',value:'language'});
     actions.unshift({ico:'git-branch',label:'源代码管理',value:'git'},
       {ico:'search',label:'工程全局搜索',value:'global-search'},
       {ico:'file-code',label:'快速打开文件',value:'quick-open'});
@@ -840,6 +903,30 @@ VIEWS.ide = function (el, params) {
     });
     if (action === 'quick-open') return GitWorkspaceUI.quickOpen(info.nodes, tabs, openFile);
     if (action === 'settings') return editorSettings();
+    if (action === 'outline' && adapter?.outline) {
+      const editor = adapter;
+      const result = editor.outline();
+      if (!result.items.length) return toast(result.partial ? '当前文件超出结构解析预算' : '当前文件没有可识别的结构');
+      const offset = await sheet(result.partial ? '当前文件结构 · 部分' : '当前文件结构',
+        result.items.map(item => ({label:item.line + ' · ' + item.label, value:String(item.offset)})));
+      if (offset != null && editor === adapter && !editor.isComposing()) { editor.reveal(Number(offset)); refresh(active); }
+      return;
+    }
+    if (action === 'language' && adapter?.languages) {
+      const editor = adapter;
+      const file = active;
+      const mode = await sheet('语法语言', [{label:'按文件扩展名', value:'auto'},
+        ...editor.languages.map(item => ({label:item.label, value:item.id}))]);
+      if (!mode || editor !== adapter || editor.isComposing()) return;
+      file.manualLanguage = mode === 'auto' ? undefined : mode;
+      file.language = file.manualLanguage || file.extension;
+      editor.setLanguage(file.language);
+      renderSymbols();
+      refresh(file);
+      tabState(file);
+      layout();
+      return;
+    }
     if (action === 'config') return runConfig();
     if (action === 'import') return createItem('import', '');
     if (action === 'export') {
@@ -852,17 +939,25 @@ VIEWS.ide = function (el, params) {
       if (line > 0) gotoLine(Math.floor(line), 1);
     }
     if (action === 'edit' && adapter && !adapter.isComposing()) {
+      const advanced = adapter.kind === 'cm6' ? [
+        {label:'上移代码行',value:'up'},{label:'下移代码行',value:'down'},
+        {label:'折叠或展开当前块',value:'fold-toggle'},{label:'折叠全部',value:'fold-all'},{label:'展开全部',value:'unfold-all'},
+        {label:'选择下一处相同文本',value:'select-next'},{label:'触发补全',value:'complete'}
+      ] : [];
       const command = await sheet('编辑操作', [
         {label:'复制当前行',value:'duplicate'},{label:'删除当前行',value:'delete'},{label:'切换行注释',value:'comment'},
         {label:'缩进',value:'indent'},{label:'取消缩进',value:'unindent'},{label:'格式化',value:'format'},
-        {label:'添加快捷符号',value:'symbol'}
+        ...advanced, {label:'添加快捷符号',value:'symbol'}
       ].filter(item => item.value !== 'format' || EditorTools.canFormat(active.language)));
       if (!command || dead || !adapter || adapter.isComposing()) return;
       if (command === 'symbol') {
         const key = await inputBox('添加快捷符号', '', '符号');
         if (key) { EditorTools.changeKey(active.language, key, true); renderSymbols(); }
       } else if (command === 'format') adapter.setText(EditorTools.format(adapter.getText(), active.language));
-      else editLines(command);
+      else if (adapter.supportsCommand?.(command)) {
+        if (command === 'complete') adapter.focus();
+        if (!adapter.command(command)) toast('当前位置不可执行这项操作');
+      } else editLines(command);
     }
   }
   function editLines(command) {
@@ -1126,6 +1221,7 @@ VIEWS.ide = function (el, params) {
   const keyboardWatcher = new MutationObserver(keyboard);
   keyboardWatcher.observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
   el.__onBack = function () {
+    if (adapter?.closeSearch?.()) return true;
     if (!explorer.hidden && window.innerWidth < 850) setExplorer(false);
     else if (!panel.hidden) { panel.hidden = true; updatePanel(); }
     else queueMicrotask(leave);
@@ -1141,6 +1237,7 @@ VIEWS.ide = function (el, params) {
     for (const file of jobs.keys()) clearJobs(file);
     clearTimeout(layoutTimer);
     clearTimeout(gitRefreshTimer);
+    clearTimeout(gitLineTimer);
     updates.abort();
     keyboardWatcher.disconnect();
     runner.close();

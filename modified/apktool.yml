@@ -1,5 +1,5 @@
 version: 2.12.1
-apkFileName: xinjian-run-0.9.7.apk
+apkFileName: xinjian-run-0.9.8.apk
 usesFramework:
   ids:
   - 1
@@ -9,7 +9,7 @@ sdkInfo:
 packageInfo:
   forcedPackageId: 127
 versionInfo:
-  versionCode: 46
-  versionName: 0.9.7
+  versionCode: 47
+  versionName: 0.9.8
 doNotCompress:
 - arsc

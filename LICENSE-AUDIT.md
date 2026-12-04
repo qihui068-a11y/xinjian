@@ -42,3 +42,11 @@ EDL 1.0 的三条款 BSD 条件和 MIT 许可可与 GPL-3.0 一同分发。Apach
 Android 兼容改动集中在流 API、进程 ID 和字符串 API。另调整了浅克隆前后检查的调用条件，并利用 JGit 的 PackParser 限制对象尺寸。依赖二进制和作为修改输入的 JGit 源码使用 SHA-256 锁定。更新依赖时须复查上游安全公告、许可证、APK 体积，并复测实际设备。
 
 2026-12-03 查询 OSV Maven 数据库，上表四个固定版本均未返回已登记的匹配公告。JGit 上游既往安全修复另见 Eclipse 发布说明。[OSV](https://osv.dev/) · [JGit 7.7.1 安全修复](https://projects.eclipse.org/projects/technology.jgit/releases/7.7.1)
+
+## 0.9.8 编辑器
+
+- CodeMirror View `6.44.2`、State `6.7.6`、Language `6.13.1`、Commands `6.11.2` 保持原锁定版本。新增显式依赖 Autocomplete `6.20.4`、Search `6.7.3`、Lint `6.9.8`。
+- 官方语言模块包括 Python `6.2.1`、Java `6.0.2`、JavaScript `6.2.5`、C++ `6.0.3`、HTML `6.4.12`、CSS `6.3.1`、JSON `6.0.2`、XML `6.1.0`、Markdown `6.5.3`、SQL `6.10.0`。Lezer 等传递依赖的版本和完整性记录在锁文件，版权与 MIT 许可原文由构建脚本写入 `ide-engine/NOTICE.txt`。
+- 2026-12-04 执行 `npm audit --omit=dev`，编辑器运行依赖无匹配公告。使用本地构建资源，针对着色、折叠与移动端输入复用 CodeMirror API。Acode 采用 Ace，未移植该应用源码。Git 工作区保留现有 JGit 和差异交互，未添加 Merge 依赖。
+
+[CodeMirror 官方文档与更新日志](https://codemirror.net/docs/) · [Lezer](https://github.com/lezer-parser) · [Acode 源码与历史](https://github.com/Acode-Foundation/Acode)

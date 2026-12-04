@@ -58,7 +58,10 @@
   overflow-x: auto; white-space: pre; padding: 8px 0; line-height: 1.55;
   border: 1px solid var(--sep); border-radius: 10px; font-size: 12px;
 }
-.git-diff > span { display: block; width: max-content; min-width: 100%; padding: 0 8px; }
+.git-diff > span, .git-diff > button { display: block; width: max-content; min-width: 100%; padding: 0 8px; }
+.git-diff > button { border: 0; font: inherit; color: inherit; text-align: left; white-space: pre;
+  background-color: transparent; }
+.git-diff > button:focus-visible { outline: 1px solid currentColor; outline-offset: -1px; }
 .git-diff-hunk { color: var(--fg-2); }
 .git-add { background: rgba(47, 158, 91, .19); }
 .git-remove { background: rgba(202, 69, 69, .19); }

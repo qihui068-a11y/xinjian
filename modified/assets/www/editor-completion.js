@@ -393,5 +393,7 @@ var EditorCompletion = (function () {
     return { request: function (manual) { pending = !!manual; }, render: render, key: key, hide: hide };
   }
 
-  return { attach: attach, suggestions: suggestions };
+  return { attach: attach, suggestions: suggestions, projectSuggestions: function (source, cursor, extension, project) {
+    return projectSuggestions(source, cursor, aliases[extension], project);
+  } };
 })();

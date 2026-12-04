@@ -266,8 +266,9 @@ async function main() {
   const runMemory=!mode || mode==='pss' || light;
   const runClipboard=!mode || mode==='clipboard';
   const runHandles=!mode || mode==='handles';
-  const original=device.device('shell','settings','get','secure','default_input_method');
-  device.device('shell','ime','set',ime);
+  const usesNativeInput=runIME || runClipboard || runHandles;
+  const original=usesNativeInput && device.device('shell','settings','get','secure','default_input_method');
+  if (usesNativeInput) device.device('shell','ime','set',ime);
   device.restart();
   const c=await device.attach(ready);
   try {
@@ -289,7 +290,7 @@ async function main() {
     if (runMemory) await testMemory(c,startup,light);
   } finally {
     c.close();
-    device.device('shell','ime','set',original);
+    if (original) device.device('shell','ime','set',original);
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

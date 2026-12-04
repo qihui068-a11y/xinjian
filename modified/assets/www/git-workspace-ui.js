@@ -141,6 +141,55 @@ const GitWorkspaceUI = (() => {
     } finally { fallback.remove(); }
   }
 
+  function diffRows(patch) {
+    let oldLine = 0, newLine = 0, oldRemaining = 0, newRemaining = 0;
+    return patch.split('\n').map(text => {
+      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+      if (hunk) {
+        oldLine = +hunk[1]; oldRemaining = +(hunk[2] ?? 1);
+        newLine = +hunk[3]; newRemaining = +(hunk[4] ?? 1);
+        return {text, kind: 'hunk', anchor: Math.max(1, newLine + (newRemaining === 0 ? 1 : 0))};
+      }
+      if (oldRemaining || newRemaining) {
+        if (text[0] === '-' && oldRemaining > 0) {
+          oldRemaining--;
+          return {text, kind: 'remove', oldLine: oldLine++, anchor: Math.max(1, newLine)};
+        }
+        if (text[0] === '+' && newRemaining > 0) {
+          newRemaining--;
+          return {text, kind: 'add', newLine: newLine++};
+        }
+        if (text[0] === ' ' && oldRemaining > 0 && newRemaining > 0) {
+          oldRemaining--; newRemaining--;
+          return {text, kind: 'context', oldLine: oldLine++, newLine: newLine++};
+        }
+      }
+      return {text};
+    });
+  }
+
+  function lineChanges(patch, lineCount) {
+    const marks = new Map();
+    let removed = 0, added = 0, anchor = 1;
+    function endBlock() {
+      if (removed > added) {
+        const line = Math.min(lineCount, anchor + added);
+        if (!marks.has(line)) marks.set(line, 'delete');
+      }
+      removed = added = 0;
+    }
+    for (const row of diffRows(patch)) {
+      if (row.kind === 'remove') {
+        if (!removed) anchor = row.anchor;
+        removed++;
+      } else if (row.kind === 'add') {
+        marks.set(row.newLine, added++ < removed ? 'modify' : 'add');
+      } else if (row.text[0] !== '\\') endBlock();
+    }
+    endBlock();
+    return [...marks].map(([line,kind]) => ({line,kind}));
+  }
+
   async function diff(repo, settings, openFile, review) {
     const layer = dialog('代码差异');
     let patch = '', focused = -1;
@@ -149,6 +198,10 @@ const GitWorkspaceUI = (() => {
       if (action === 'show') {
         layer.close();
         return openFile?.(settings.path);
+      }
+      if (action === 'source-line') {
+        layer.close();
+        return openFile?.(settings.path, Number(button.dataset.line));
       }
       if (action === 'copy') { await copy(patch); return toast('已复制差异'); }
       if (action === 'review') { layer.close(); return review(settings.path, patch); }
@@ -178,22 +231,22 @@ const GitWorkspaceUI = (() => {
         (patch && review && !result.truncated ? write('交给 FUO 分析','review') : '') + '</div>';
       const pre = document.createElement('pre');
       pre.className = 'git-diff';
-      let oldLine = 0, newLine = 0;
-      for (const text of patch.split('\n')) {
-        const row = document.createElement('span');
-        const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
-        let numbers = '';
-        if (hunk) {
-          oldLine = +hunk[1]; newLine = +hunk[2]; row.className = 'git-diff-hunk';
-        } else if (oldLine || newLine) {
-          const first = text[0];
-          if (first === '+' || first === '-' || first === ' ') {
-            if (first === '+') row.className = 'git-add';
-            if (first === '-') row.className = 'git-remove';
-            numbers = (first === '+' ? '' : oldLine++) + '\t' + (first === '-' ? '' : newLine++) + '\t';
-          }
+      const canJump = openFile && ['work', 'head'].includes(settings.mode) &&
+        result.files.some(file => file.path === path && file.kind !== 'DELETE');
+      for (const entry of diffRows(patch)) {
+        const line = entry.newLine || entry.anchor;
+        const jump = canJump && line;
+        const row = document.createElement(jump ? 'button' : 'span');
+        if (entry.kind === 'hunk') row.className = 'git-diff-hunk';
+        if (entry.kind === 'add' || entry.kind === 'remove') row.className = 'git-' + entry.kind;
+        if (jump) {
+          row.type = 'button';
+          row.dataset.gitAction = 'source-line';
+          row.dataset.line = line;
+          row.title = '跳到工作区第 ' + line + ' 行';
         }
-        row.textContent = numbers + text + '\n';
+        const numbers = entry.oldLine || entry.newLine ? (entry.oldLine || '') + '\t' + (entry.newLine || '') + '\t' : '';
+        row.textContent = numbers + entry.text + '\n';
         pre.append(row);
       }
       if (!patch) pre.textContent = '这个比较范围内没有可显示的差异。';
@@ -330,7 +383,7 @@ const GitWorkspaceUI = (() => {
       if (running) return;
       const action = button.dataset.gitAction, path = button.dataset.path;
       const show = (file, mode) => diff(id, {path:file,mode},
-        name => { layer.close(); return context.openFile?.(name); },
+        (name, line) => { layer.close(); return context.openFile?.(name, line); },
         context.review ? (name, patch) => { layer.close(); return context.review(name, patch); } : null);
       if (action === 'diff') return button.dataset.mode === 'conflict' ? conflict(path) : show(path, button.dataset.mode);
       if (action === 'head') return show(context.active?.(), 'head');
@@ -541,5 +594,5 @@ const GitWorkspaceUI = (() => {
     try { await drawAccount(await hubTask('githubAccount')); }
     catch (error) { status.textContent = error.message; await drawAccount({signedIn:false}); }
   }
-  return {clone, fields, initFields, workspace, markers, dialog, write, actions, task, search, quickOpen, github, copy};
+  return {clone, fields, initFields, workspace, markers, lineChanges, dialog, write, actions, task, search, quickOpen, github, copy};
 })();

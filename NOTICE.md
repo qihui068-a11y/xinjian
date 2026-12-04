@@ -8,7 +8,7 @@
 | 组件 | 用途 | 许可证 | 正文位置 |
 | --- | --- | --- | --- |
 | QuickJS、quickjs-emscripten | JS Worker 引擎（适配包 `0.32.0`，见 `runner/package-lock.json`） | MIT | `QuickJS-LICENSE.txt` |
-| CodeMirror 6、Lezer 及其依赖 | 专业 IDE 本地实验编辑器（固定版本见 `experiments/codemirror-mobile/package-lock.json`） | 各组件保留原许可 | `ide-engine/NOTICE.txt` |
+| CodeMirror 6、Lezer 及其依赖 | 专业 IDE 本地实验编辑器。包括官方的补全、查找、诊断及语言解析。固定版本见 `experiments/codemirror-mobile/package-lock.json` | MIT，各组件保留原版权与许可 | `ide-engine/NOTICE.txt` |
 | Eclipse JGit `7.8.1.202611041320-r` | Android 工程 Git 引擎及兼容修改 | Eclipse Distribution License 1.0 | `git-licenses/JGit-LICENSE.txt` |
 | JavaEWAH `1.2.3` | JGit 位图实现 | Apache-2.0 | `git-licenses/JavaEWAH-LICENSE.txt` |
 | SLF4J API `2.0.18` | JGit 日志接口，无日志接收后端 | MIT | `git-licenses/SLF4J-LICENSE.txt` |

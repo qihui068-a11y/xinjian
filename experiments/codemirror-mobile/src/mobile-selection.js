@@ -4,7 +4,7 @@ import { EditorView, lineNumbers } from '@codemirror/view';
 // for the UTF-16 string, parcel metadata and other work in the process.
 const clipboardLimit = 400_000;
 
-export function mobileSelection(notice) {
+export function mobileClipboard(notice) {
   function protectClipboard(event, view) {
     const browser = view.dom.ownerDocument.defaultView;
     if (!event.isTrusted || !/\bAndroid\b/.test(browser.navigator.userAgent)) return false;
@@ -18,8 +18,11 @@ export function mobileSelection(notice) {
     return true;
   }
 
-  return [
-    lineNumbers({
+  return EditorView.domEventHandlers({copy: protectClipboard, cut: protectClipboard});
+}
+
+export function mobileLineNumbers() {
+  return lineNumbers({
       domEventHandlers: {
         contextmenu(view, block, event) {
           // Chromium hit-tests the actual number on a long press. The initial
@@ -36,7 +39,5 @@ export function mobileSelection(notice) {
           return true;
         }
       }
-    }),
-    EditorView.domEventHandlers({copy: protectClipboard, cut: protectClipboard})
-  ];
+    });
 }

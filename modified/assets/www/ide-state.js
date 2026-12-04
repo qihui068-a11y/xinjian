@@ -6,6 +6,7 @@ var IDEState = (function () {
     engine: 'light', fontSize: 15, lineHeight: 1.55, font: 'mono', tabSize: 4, useTabs: false,
     wrap: false, indent: true, lineNumbers: true, symbols: true, autosave: true,
     matchBrackets: true, folding: true, activeLine: true, indentGuides: true, autocomplete: true, closeBrackets: true,
+    gitLines: true, diagnostics: true,
     terminalSize: 14, runMode: 'project', panelHeight: 40
   });
   const layoutKey = id => 'xj:ide:layout:' + id;

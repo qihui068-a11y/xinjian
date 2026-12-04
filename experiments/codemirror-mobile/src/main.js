@@ -5,7 +5,7 @@ import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, syntaxHighligh
 import { javascript } from '@codemirror/lang-javascript';
 import { tags } from '@lezer/highlight';
 import { inputTrace } from './input-trace.js';
-import { mobileSelection } from './mobile-selection.js';
+import { mobileClipboard, mobileLineNumbers } from './mobile-selection.js';
 
 const started = performance.now();
 const host = document.querySelector('#host');
@@ -76,7 +76,7 @@ function clipboardNotice(message) {
   trace.checkpoint('clipboard-limit');
 }
 const extensions = [
-  mobileSelection(clipboardNotice), history(), javascript(), syntaxHighlighting(syntax),
+  mobileClipboard(clipboardNotice), mobileLineNumbers(), history(), javascript(), syntaxHighlighting(syntax),
   highlightActiveLine(), bracketMatching(), foldGutter(), keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
   EditorView.contentAttributes.of({'aria-label': 'CodeMirror 实验编辑区', spellcheck: 'false'}),
   theme.of(themeFor(false)), EditorView.updateListener.of(update => trace.transaction(update))
