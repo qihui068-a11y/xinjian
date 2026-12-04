@@ -203,6 +203,16 @@ const GitWorkspaceUI = (() => {
         layer.close();
         return openFile?.(settings.path, Number(button.dataset.line));
       }
+      if (action === 'file-version') {
+        const data = await GitService.run('show', repo, {path:settings.path,commit:settings.commit});
+        if (layer.closed) return;
+        const snapshot = dialog(data.path + ' · ' + data.commit.slice(0,8));
+        const source = document.createElement('pre');
+        source.className = 'git-readme';
+        source.textContent = data.text;
+        snapshot.body.append(source);
+        return;
+      }
       if (action === 'copy') { await copy(patch); return toast('已复制差异'); }
       if (action === 'review') { layer.close(); return review(settings.path, patch); }
       if (action === 'expand') return render(!settings.expanded);
@@ -228,6 +238,8 @@ const GitWorkspaceUI = (() => {
       layer.body.innerHTML = '<p class="git-path">' + esc(path) + '</p><div class="git-actions">' +
         write('上一处','previous') + write('下一处','next') + write(expanded ? '收起上下文' : '展开上下文','expand') +
         (patch ? write('复制差异','copy') : '') + (openFile ? write('打开文件','show') : '') +
+        (settings.mode === 'commit' && result.files.some(file => file.path === path && file.kind !== 'DELETE') ?
+          write('查看该版本文件','file-version') : '') +
         (patch && review && !result.truncated ? write('交给 FUO 分析','review') : '') + '</div>';
       const pre = document.createElement('pre');
       pre.className = 'git-diff';
@@ -279,7 +291,9 @@ const GitWorkspaceUI = (() => {
       };
       layer.body.innerHTML = '<div class="git-meta"><b>' + esc(state.branch) + '</b><span>' +
         (state.tracking ? '↑' + state.ahead + ' ↓' + state.behind + ' · ' + esc(state.tracking) : '尚未跟踪远程分支') +
-        '</span><span>' + esc(state.remote || '') + '</span></div>' +
+        '</span><span>' + esc(state.remote || '') + '</span>' +
+        (state.fetchedAt ? '<small>最近 Fetch ' + esc(new Date(state.fetchedAt).toLocaleString()) +
+          ' · ' + state.fetchedRefs + ' 个引用变更</small>' : '') + '</div>' +
         '<div class="git-actions">' + write('全部暂存','addAll') + write('提交','commit') + write('历史','history') +
         write('分支','branches') + write('提交身份','identity') +
         (context.active?.() ? write('当前文件与 HEAD','head') : '') + '</div>' +
@@ -298,8 +312,11 @@ const GitWorkspaceUI = (() => {
         await context.before?.(operation, options, rewrites);
         const result = long ? await task(operation, operation, id, options) : await GitService.run(operation, id, options);
         if (rewrites) await context.reload?.();
-        if (result.mergeResult) toast('合并状态：' + result.mergeResult);
+        if (result.mergeResult === 'ABORTED') toast('分支已分叉。已保留工作区，可在确认后选择合并。');
+        else if (result.mergeResult === 'CONFLICTING') toast('存在合并冲突。请打开冲突文件处理。');
+        else if (result.mergeResult) toast('合并状态：' + result.mergeResult);
         if (result.commit) toast('已提交 ' + result.commit.slice(0, 8));
+        if (result.pushedCommit) toast('已推送 ' + result.pushedCommit.slice(0, 8) + ' 到 ' + result.pushedRef.slice(11));
         draw(result);
       } finally {
         context.after?.();
@@ -349,9 +366,15 @@ const GitWorkspaceUI = (() => {
       const action = await sheet(item.name, [
         ...(item.remote || item.current ? [] : [
           {label:'切换分支',value:'checkout'},{label:'重命名',value:'renameBranch'},{label:'删除已合并分支',value:'deleteBranch'}]),
+        ...(item.remote && item.ref.startsWith('refs/remotes/origin/') ? [
+          {label:'设为当前分支的上游',value:'upstream'},{label:'从此分支快进拉取',value:'pull'}] : []),
         ...(!item.current ? [{label:'合并到当前分支',value:'merge'}] : [])
       ]);
       if (action === 'checkout') return run(action, {branch:item.name}, true);
+      if (action === 'upstream') return run(action, {target:item.ref.slice('refs/remotes/origin/'.length)});
+      if (action === 'pull' && await confirmBox('拉取 ' + item.name + ' 并快进当前分支？','拉取')) {
+        return run(action, {target:item.ref.slice('refs/remotes/origin/'.length)}, true, true);
+      }
       if (action === 'merge' && await confirmBox('将 ' + item.name + ' 合并到 ' + state.branch + '？','合并')) {
         return run(action, {ref}, true);
       }
@@ -373,7 +396,13 @@ const GitWorkspaceUI = (() => {
         write('手动编辑','edit') + write('标为已解决','manual') + '</div>';
       actions(details.body, async button => {
         const action = button.dataset.gitAction;
-        if (action === 'edit') { details.close(); layer.close(); return context.openFile?.(path); }
+        if (action === 'edit') {
+          const text = await Projects.request('read', id, path);
+          const marker = typeof text === 'string' && /^<<<<<<< .*$/m.exec(text);
+          const line = marker ? text.slice(0,marker.index).split('\n').length : 1;
+          details.close(); layer.close();
+          return context.openFile?.(path, line);
+        }
         if (action !== 'manual' && !await confirmBox('用所选版本解决冲突？当前该文件的编辑将被覆盖。','使用所选版本')) return;
         details.close();
         await run('resolve', {path,side:action}, action !== 'manual');
@@ -409,19 +438,36 @@ const GitWorkspaceUI = (() => {
         return;
       }
       if (action === 'remote') {
-        const url = await inputBox('设置 origin', state.remote || '', 'https://github.com/用户/仓库.git');
-        if (url) return run(action, {url});
+        const options = await fields('设置 origin', [
+          ['url','HTTPS 仓库地址',state.remote || '', 'url'],
+          ['authenticated','拉取时使用 GitHub 授权',Boolean(state.githubAuth),'checkbox']
+        ]);
+        if (options?.url) return run(action, options);
         return;
       }
       if (action === 'push') {
         if (!state.remote) return toast('请先设置 origin');
-        if (await confirmBox('推送到 ' + state.remote + ' · ' + state.branch + '？', '推送')) {
-          return run(action, {url:state.remote,branch:state.branch,upstream:true}, false, true);
+        const options = await fields('推送到 origin', [
+          ['target','目标远程分支',state.upstream?.replace(/^refs\/heads\//,'') || state.branch],
+          ['upstream','设为本地分支的上游',true,'checkbox']
+        ], '核对推送');
+        if (options?.target && await confirmBox('推送到 ' + state.remote + ' · ' + options.target + '？', '推送')) {
+          return run(action, {...options,url:state.remote,branch:state.branch}, false, true);
         }
         return;
       }
       if (action === 'pull') {
-        if (await confirmBox('从 origin 拉取并快进当前分支？', '拉取')) return run(action, {}, true, true);
+        const options = await fields('拉取 origin', [
+          ['target','远程分支（留空使用上游）',''],
+          ['mergeDiverged','已分叉时合并，可能产生冲突',false,'checkbox']
+        ], '核对拉取');
+        if (options && await confirmBox(options.mergeDiverged ? '从 origin 拉取并合并当前分支？' :
+            '从 origin 拉取并快进当前分支？', '拉取')) return run(action, options, true, true);
+        return;
+      }
+      if (action === 'fetch') {
+        const options = await fields('获取 origin 更新', [['target','远程分支（留空获取全部）','']], 'Fetch');
+        if (options) return run(action, options, false, true);
         return;
       }
       if (action === 'abortMerge') {
@@ -430,7 +476,6 @@ const GitWorkspaceUI = (() => {
         }
         return;
       }
-      if (action === 'fetch') return run(action, {}, false, true);
       if (action === 'addAll') {
         if (await confirmBox('暂存磁盘上所有符合条件的未暂存文件？', '暂存')) return run(action);
         return;
@@ -485,14 +530,18 @@ const GitWorkspaceUI = (() => {
   const hubTask = (operation, options) => GitService.run(operation, '@github', options);
   async function github(openProject) {
     const panel = dialog('GitHub');
-    let account, query = '', page = 0, kind = 'githubSearch', working = false;
+    let account, query = '', page = 0, kind = 'githubSearch', working = false, installation = '', authorized = '';
     panel.body.innerHTML = '<div class="git-account"></div><form class="git-form">' +
       '<input name="query" aria-label="搜索公开仓库" placeholder="搜索公开仓库" required>' +
       '<button class="git-button" type="submit">搜索公开仓库</button></form>' +
+      '<div class="git-github-tools" hidden><label>筛选已加载仓库<input type="search" aria-label="筛选已加载仓库"></label>' +
+      '<label>排序<select aria-label="仓库排序"><option value="updated">最近更新</option><option value="name">名称</option></select></label>' +
+      '<button class="git-button" type="button" data-git-action="refresh">刷新仓库</button></div>' +
       '<p class="git-github-message" role="status"></p><div class="git-list"></div>' +
       write('下一页','next','hidden');
     const list = panel.body.querySelector('.git-list'), status = panel.body.querySelector('[role=status]');
     const next = panel.body.querySelector('[data-git-action=next]');
+    const tools = panel.body.querySelector('.git-github-tools'), filter = tools.querySelector('input'), sort = tools.querySelector('select');
     let repos = new Map();
     async function drawAccount(value) {
       account = value;
@@ -501,40 +550,61 @@ const GitWorkspaceUI = (() => {
         (account.signedIn ? (account.avatar ? '<img class="git-avatar" alt="" src="' + esc(account.avatar) + '">' : '') +
           '<b>' + esc(account.login) + '</b><span>' + esc(account.permissions) + '</span>' : '<b>未授权 GitHub</b>') + '</div>' +
         '<div class="git-actions">' + (account.signedIn ? write('我的仓库','mine') + write('退出登录','logout') : '') +
-        write(account.signedIn ? '重新授权' : '登录 GitHub','login') + write('管理远程授权','manage') + '</div>';
+        write(account.signedIn ? '重新授权' : '登录 GitHub','login') + write('刷新账号','account') +
+        write('管理远程授权','manage') + '</div>';
+    }
+    function drawRepos() {
+      const needle = filter.value.trim().toLowerCase();
+      const rows = [...repos.values()].filter(repo =>
+        !needle || [repo.path, repo.description, repo.language].some(value => value?.toLowerCase().includes(needle)));
+      rows.sort((a,b) => sort.value === 'name' ? a.path.localeCompare(b.path) : b.updated.localeCompare(a.updated));
+      list.innerHTML = rows.map(repo => '<button data-git-action="details" data-path="' + esc(repo.path) + '" type="button"><b>' +
+        esc(repo.path) + '</b><small>' + esc([repo.private ? '私有' : '公开', repo.branch,
+          repo.language,repo.updated.slice(0,10)].filter(Boolean).join(' · ')) + '</small></button>').join('');
+      if (needle && !rows.length && repos.size) list.innerHTML = '<p>当前已加载仓库中没有匹配项。</p>';
     }
     async function load(kindToLoad, reset) {
       if (working) return;
       working = next.disabled = true;
       status.textContent = '正在读取仓库…';
       try {
-        if (reset) { page = 0; kind = kindToLoad; repos = new Map(); list.replaceChildren(); }
-        const result = await hubTask(kind, {query,page:page + 1});
+        if (reset) { page = 0; kind = kindToLoad; repos = new Map(); filter.value = ''; list.replaceChildren(); }
+        tools.hidden = false;
+        const result = await hubTask(kind, {query,installation,page:page + 1});
         if (panel.closed) return;
         page++;
-        status.textContent = result.repos.length || page > 1 ? '' : '没有找到仓库。';
+        status.textContent = result.repos.length || page > 1 ? (kind === 'githubRepositories' ? authorized : '') : '没有找到仓库。';
         next.hidden = !result.more;
-        const rows = result.repos.map(repo => {
-          repos.set(repo.path, repo);
-          return '<button data-git-action="details" data-path="' + esc(repo.path) + '" type="button"><b>' +
-            esc(repo.path) + '</b><small>' + esc((repo.private ? '私有' : '公开') + ' · ' + repo.branch) + '</small></button>';
-        });
-        list.insertAdjacentHTML('beforeend', rows.join(''));
+        for (const repo of result.repos) repos.set(repo.path, repo);
+        drawRepos();
       } catch (error) {
         if (!panel.closed) status.textContent = error.message;
       } finally { working = next.disabled = false; }
     }
     async function login() {
-      const options = await fields('GitHub 授权', [['clientId','负责人提供的 GitHub App Client ID','']], '获取授权码');
-      if (!options?.clientId || panel.closed) return;
-      const session = await hubTask('githubBegin', options);
+      const options = await fields('GitHub 授权', [['clientId','GitHub App 的公开 Client ID',account?.clientId || '']], '获取授权码');
+      if (!options || panel.closed) return;
+      status.textContent = '正在获取 GitHub 授权码…';
+      let session;
+      try { session = await hubTask('githubBegin', options); }
+      catch (error) { status.textContent = error.message; return; }
+      if (panel.closed) return Projects.request('githubCancelFlow', session.flow);
       const device = dialog('在 GitHub 确认授权');
       device.body.innerHTML = '<p>在系统浏览器输入以下授权码。</p><p class="git-device-code">' + esc(session.code) +
-        '</p><div class="git-actions">' + write('打开 GitHub','browser') + write('复制授权码','copy') + '</div><p role="status">等待授权</p>';
+        '</p><div class="git-actions">' + write('打开 GitHub','browser') + write('复制授权码','copy') +
+        write('取消授权','cancel') + '</div><p role="status">等待授权</p>';
+      const flowStatus = device.body.querySelector('[role=status]');
       let completed = false;
-      device.onClose(() => { if (!completed) hubTask('githubCancel').catch(() => {}); });
+      status.textContent = '';
+      device.onClose(() => {
+        if (!completed) Projects.request('githubCancelFlow', session.flow).catch(() => {});
+      });
       actions(device.body, async button => {
-        if (button.dataset.gitAction === 'browser') return hubTask('githubOpen', {url:session.url});
+        if (button.dataset.gitAction === 'browser') return Projects.request('githubOpenUrl','',session.url);
+        if (button.dataset.gitAction === 'cancel') {
+          status.textContent = '已取消授权。';
+          return device.close();
+        }
         await copy(session.code);
         toast('已复制授权码');
       });
@@ -543,24 +613,54 @@ const GitWorkspaceUI = (() => {
         await new Promise(resolve => setTimeout(resolve, Math.max(1000, delay)));
         if (device.closed) return;
         try {
-          const result = await hubTask('githubPoll');
+          const result = await hubTask('githubPoll', {flow:session.flow});
+          if (device.closed) return;
+          flowStatus.textContent = result.message + (result.pending ? ' 剩余约 ' + Math.ceil(result.remaining/1000) + ' 秒。' : '');
           if (result.pending) { delay = result.interval; continue; }
+          if (result.state !== 'authorized') return;
           completed = true;
           device.close();
-          return drawAccount(result.account);
-        } catch (error) { device.body.querySelector('[role=status]').textContent = error.message; break; }
+          status.textContent = result.message;
+          if (result.account) return drawAccount(result.account);
+          return refreshAccount();
+        } catch (error) { flowStatus.textContent = error.message; return; }
       }
+    }
+    async function myRepositories() {
+      let installPage = 1;
+      while (!panel.closed) {
+        const result = await hubTask('githubInstallations', {page:installPage});
+        if (!result.installations.length) {
+          status.textContent = '没有可访问的 App 安装。请先在 GitHub 将 App 安装到选定仓库。';
+          return;
+        }
+        const chosen = result.installations.length === 1 && !result.more && installPage === 1 ? result.installations[0].id :
+          await sheet('GitHub App 安装范围', [
+            ...result.installations.map(item => ({label:item.owner, value:item.id, side:permissionsText(item.contents)})),
+            ...(result.more ? [{label:'更多安装', value:'next'}] : [])
+          ]);
+        if (!chosen) return;
+        if (chosen === 'next') { installPage++; continue; }
+        const choice = result.installations.find(item => item.id === chosen);
+        installation = choice.id;
+        authorized = choice.owner + ' · ' + permissionsText(choice.contents);
+        return load('githubRepositories', true);
+      }
+    }
+    function permissionsText(value) {
+      return value === 'write' ? 'App 内容权限可读写' : value === 'read' ? 'App 内容权限只读' : 'App 未声明内容权限';
     }
     async function detail(repo) {
       const layer = dialog(repo.path);
       layer.body.innerHTML = '<p>' + esc(repo.description || '暂无简介。') + '</p><p>' +
-        esc((repo.private ? '私有' : '公开') + ' · 默认分支 ' + repo.branch + ' · 更新 ' + repo.updated.slice(0,10)) +
+        esc([repo.private ? '私有' : '公开', '默认分支 ' + repo.branch, '更新 ' + repo.updated.slice(0,10),
+          repo.language].filter(Boolean).join(' · ')) +
         '</p><div class="git-actions">' + write('克隆','clone') + write('查看 README','readme') +
         write('在浏览器打开','open') + '</div><pre class="git-readme" hidden></pre>';
       const url = 'https://github.com/' + repo.path;
       actions(layer.body, async button => {
         const action = button.dataset.gitAction;
-        if (action === 'open') return hubTask('githubOpen', {url});
+        if (action === 'open') return Projects.request('githubOpenUrl','',url);
         if (action === 'clone') {
           const created = await clone({url:url + '.git', name:repo.name, private:repo.private});
           if (created) { layer.close(); panel.close(); openProject?.(created); }
@@ -578,21 +678,29 @@ const GitWorkspaceUI = (() => {
       query = event.currentTarget.elements.query.value.trim();
       if (query) load('githubSearch', true);
     };
+    filter.oninput = drawRepos;
+    sort.onchange = drawRepos;
+    async function refreshAccount() {
+      try { await drawAccount(await hubTask('githubAccount')); }
+      catch (error) { status.textContent = error.message; await drawAccount({signedIn:false,clientId:account?.clientId}); }
+    }
     actions(panel.body, async button => {
       const action = button.dataset.gitAction;
       if (action === 'login') return login();
       if (action === 'next') return load(kind, false);
-      if (action === 'mine') return load('githubRepositories', true);
+      if (action === 'mine') return myRepositories();
+      if (action === 'refresh') return load(kind, true);
+      if (action === 'account') return refreshAccount();
       if (action === 'details') return detail(repos.get(button.dataset.path));
-      if (action === 'manage') return hubTask('githubOpen', {url:'https://github.com/settings/apps/authorizations'});
+      if (action === 'manage') return Projects.request('githubOpenUrl','','https://github.com/settings/apps/authorizations');
       if (action === 'logout' && await confirmBox('清除本机保存的 GitHub 授权？','退出登录')) {
         await hubTask('githubLogout');
         page = 0; repos.clear(); list.replaceChildren(); next.hidden = true;
-        await drawAccount({signedIn:false});
+        tools.hidden = true;
+        await drawAccount({signedIn:false,clientId:account?.clientId});
       }
     });
-    try { await drawAccount(await hubTask('githubAccount')); }
-    catch (error) { status.textContent = error.message; await drawAccount({signedIn:false}); }
+    await refreshAccount();
   }
   return {clone, fields, initFields, workspace, markers, lineChanges, dialog, write, actions, task, search, quickOpen, github, copy};
 })();

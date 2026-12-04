@@ -90,6 +90,7 @@ var IDEState = (function () {
         const file = Object.assign({}, savedView, {path, disk, base, text: base, eol, epoch: 0});
         if (recovery && recovery.text !== base) {
           file.text = recovery.text;
+          file.recovered = true;
           file.conflict = recovery.base !== disk;
         }
         files.set(path, file);

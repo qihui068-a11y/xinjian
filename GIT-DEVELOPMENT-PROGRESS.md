@@ -1,4 +1,14 @@
-# 信笺 0.9.7 工程 Git 开发进度
+# 信笺工程 Git 开发进度
+
+## 0.9.9 · 当前开发
+
+- 独立分支 codex/0.9.9-github-collaboration 从远端正式 v0.9.8 / 8240111 开始开发。
+- 延续 JGit 7.8.1 和既有 Android 适配。对照 GitHub 官方 Device Flow、刷新令牌和安装范围仓库接口。对照 CodeMirror Merge 的展示接口、使用 Ace 的 Acode 以及使用 libgit2 的 PuppyGit。Git 合并继续交给 JGit，保留现有单栏三方内容视图。未引入 libgit2、isomorphic-git 或新增依赖。
+- Device Flow 增加明确的取消、等待、减速、过期和失败状态。我的仓库按 GitHub App 的安装范围查询。指定分支 Fetch、Pull、Push 和上游设置进入联调。
+- 并存包通过公开 GitHub 仓库读取与真实 Git 联调，并在信笺公开仓库通过指定分支浅克隆、Fetch 和 Pull。专用 GitHub App 的真实账号登录、私有克隆和写入待验。模拟 API 与使用本地裸仓库的写入结果见 [0.9.9 验收](tests/reports/0.9.9-github-collaboration.md)。
+- 原生工程备份和带历史恢复通过。使用原签名从 0.9.8 覆盖 0.9.9，核对应用 UID、源文件和 Git 提交。
+
+## 0.9.7 · 已发布记录
 
 - 基线是 GitHub 标签 `v0.9.6`，提交 `f256f2f1b43a6888efe8b5c326bd89b33623e6b0`。使用本地分支 `codex/0.9.7-git-workspace`，独立副本 `.xj-pro-ide`。
 - 优先验证 JGit 7.8.1。该版本的 Maven 发布包要求 Java 17。本机用 JDK 和 D8 转换，实际 Android 运行能力通过并存 APK 确定。[JGit 项目及发行记录](https://projects.eclipse.org/projects/technology.jgit)

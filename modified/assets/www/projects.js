@@ -79,6 +79,13 @@ var Projects = (function () {
   function parent(path) { return path.slice(0, Math.max(0, path.lastIndexOf('/'))); }
   function join(folder, name) { return folder ? folder + '/' + name : name; }
   function label(error) { toast(error && error.message || '工程文件操作失败。'); }
+  async function archiveMode(title, hasGit) {
+    if (!hasGit) return 'source';
+    return sheet(title, [
+      {label:'仅源码和工程文件', value:'source'},
+      {label:'包含 Git 提交、分支及标签', value:'history'}
+    ]);
+  }
   function newFile(id, folder) {
     return inputBox('新建工程文件', '', '例如 main.py').then(async function (name) {
       if (!name) return null;
@@ -90,6 +97,7 @@ var Projects = (function () {
   }
 
   return { available: available, request: request, importFile: importFile, importAsset: importAsset, create: create, basename: basename,
+    archiveMode: archiveMode,
     parent: parent, join: join, label: label, newFile: newFile, openTabs: openTabs };
 })();
 

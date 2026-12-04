@@ -226,7 +226,8 @@ VIEWS.ide = function (el, params) {
     if (file) for (const node of [tabRows.get(file.path), fileRows.get(file.path)]) {
       if (node) node.classList.toggle('is-dirty', dirty);
     }
-    const special = active && (active.conflict ? '草稿冲突' : model.isDirty(active) ? saveIssue || '未保存' : '已保存');
+    const special = active && (active.conflict ? '草稿冲突' :
+      model.isDirty(active) ? saveIssue || (active.recovered ? '已恢复草稿' : '未保存') : '已保存');
     get('[data-save]').textContent = special || '';
     if (file && !dirty && diskVersions.get(file) !== file.disk) {
       diskVersions.set(file, file.disk);
@@ -435,6 +436,7 @@ VIEWS.ide = function (el, params) {
       refreshGitLines();
       layout();
       if (file.conflict) toast('检测到磁盘内容变化，已保留恢复的草稿');
+      else if (file.recovered && model.isDirty(file)) toast('已恢复未保存草稿，可在工程操作中查看磁盘版本');
       return true;
     } finally {
       if (next) next.destroy();
@@ -890,14 +892,36 @@ VIEWS.ide = function (el, params) {
     ];
     if (adapter?.kind === 'cm6') actions.splice(3, 0,
       {label:'当前文件结构',value:'outline'},{label:'语言模式',value:'language'});
+    if (active?.recovered && model.isDirty(active)) actions.splice(1, 0, {label:'查看磁盘版本',value:'draft-disk'});
     actions.unshift({ico:'git-branch',label:'源代码管理',value:'git'},
       {ico:'search',label:'工程全局搜索',value:'global-search'},
-      {ico:'file-code',label:'快速打开文件',value:'quick-open'});
+      {ico:'file-code',label:'快速打开文件',value:'quick-open'},
+      {ico:'folder',label:'切换工程',value:'switch-project'});
     const action = await popover(actions, button);
     if (dead) return;
     if (action === 'save') return saveActive();
+    if (action === 'draft-disk' && active) {
+      const file = active;
+      const text = await Projects.request('read', id, file.path);
+      if (dead || file !== active) return;
+      const layer = GitWorkspaceUI.dialog('磁盘版本 · ' + Projects.basename(file.path));
+      const preview = document.createElement('pre');
+      preview.className = 'git-readme';
+      preview.textContent = text.length > 160000 ? text.slice(0,160000) + '\n…（预览已截断）' : text;
+      layer.body.append(preview);
+      return;
+    }
     if (action === 'find') return searchSource();
     if (action === 'git') return openGit();
+    if (action === 'switch-project') {
+      const others = (await Projects.request('list')).filter(project => project.id !== id)
+        .sort((a,b) => (b.opened || 0) - (a.opened || 0));
+      if (!others.length) return toast('还没有其他工程');
+      const picked = await sheet('切换工程', others.map(project => ({label:project.name,value:project.id,
+        side:project.branch || ''})));
+      const target = others.find(project => project.id === picked);
+      if (target && !dead) return leave(target);
+    }
     if (action === 'global-search') return GitWorkspaceUI.search(id, async result => {
       if (await openFile(result.path)) gotoLine(result.line, result.column);
     });
@@ -930,9 +954,11 @@ VIEWS.ide = function (el, params) {
     if (action === 'config') return runConfig();
     if (action === 'import') return createItem('import', '');
     if (action === 'export') {
+      const mode = await Projects.archiveMode('导出工程 ZIP', Boolean(gitState?.initialized));
+      if (!mode || dead || adapter?.isComposing()) return;
       capture(true);
       await model.saveAll();
-      return Projects.request('export', id);
+      return Projects.request('export', id, mode);
     }
     if (action === 'line') {
       const line = Number(await inputBox('跳转到行', '', '行号'));
@@ -1000,7 +1026,7 @@ VIEWS.ide = function (el, params) {
     refresh(active);
   }
 
-  async function leave() {
+  async function leave(destination) {
     if (busy || applying) return;
     if (adapter && adapter.isComposing()) return toast('请先完成输入');
     busy = true;
@@ -1012,6 +1038,7 @@ VIEWS.ide = function (el, params) {
       }
       ++pendingRun;
       Nav.back();
+      if (destination) Nav.go('ide', {id:destination.id,name:destination.name});
     } catch (error) { failSave(error); toast('草稿保存失败，请留在当前工程重试'); }
     finally { busy = false; }
   }
@@ -1215,6 +1242,16 @@ VIEWS.ide = function (el, params) {
   document.addEventListener('visibilitychange', function () { if (document.hidden) checkpoint(); }, {signal: updates.signal});
   window.addEventListener('pagehide', checkpoint, {signal: updates.signal});
   window.addEventListener('resize', keyboard, {signal: updates.signal});
+  el.addEventListener('keydown', event => {
+    if (!adapter || !host.contains(event.target) || event.isComposing || adapter.isComposing() ||
+        event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (!['s','h','f'].includes(key) || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === 's') saveActive();
+    else searchSource();
+  }, {capture:true,signal:updates.signal});
   window.visualViewport?.addEventListener('resize', keyboard, {signal: updates.signal});
   el.addEventListener('focusin', keyboard, {signal: updates.signal});
   el.addEventListener('focusout', () => queueMicrotask(keyboard), {signal: updates.signal});

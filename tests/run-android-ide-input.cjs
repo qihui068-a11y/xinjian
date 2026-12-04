@@ -37,18 +37,26 @@ async function setup(c, large, light) {
   return project;
 }
 
-async function testIME(c) {
+async function testIME(c, light) {
+  const fieldSelector = light ? '.pro-light-editor textarea' : '.cm-content';
+  const field = 'document.querySelector(' + js(fieldSelector) + ')';
+  const source = light ? field + '.value' : body;
+  const composing = light ? 'window.ideNativeComposing' : cm + '.composing';
   await c.evalJS(`(() => {
     const monitor = window.ideInputTrace = [];
-    const observed = ['compositionstart','compositionupdate','compositionend','beforeinput','input','selectionchange','focus','blur'];
+    window.ideNativeComposing = false;
+    const observed = ['compositionstart','compositionupdate','compositionend','beforeinput','input','keydown','keyup','selectionchange','focus','blur'];
     for (const type of observed) document.addEventListener(type, event => {
-      const field = document.querySelector('.cm-content');
+      const field = document.querySelector(${js(fieldSelector)});
       if (!field || (!field.contains(event.target) && type !== 'selectionchange')) return;
       const view = field.cmTile?.root?.view;
-      if (!view) return;
-      const {anchor, head} = view.state.selection.main;
+      if (type === 'compositionstart') window.ideNativeComposing = true;
+      if (type === 'compositionend' || type === 'blur') window.ideNativeComposing = false;
+      const {anchor, head} = view?.state.selection.main || {anchor:field.selectionStart,head:field.selectionEnd};
       monitor.push({type, trusted:event.isTrusted, inputType:event.inputType || null,
-        composing:view.composing, anchor, head, length:view.state.doc.length, time:Math.round(performance.now())});
+        deleteKey:event.key === 'Backspace' || event.key === 'Delete',
+        composing:view?.composing ?? window.ideNativeComposing, anchor, head,
+        length:view?.state.doc.length ?? field.value.length, time:Math.round(performance.now())});
     }, true);
     window.ideCompositionDispatches = 0;
     const dispatch = EventTarget.prototype.dispatchEvent;
@@ -62,16 +70,17 @@ async function testIME(c) {
   for (let round=1;round<=3;round++) {
     if (round > 1) {
       // Reset only the synthetic fixture between runs. All test input below comes from Fcitx.
-      await c.evalJS(cm + '.dispatch({changes:{from:0,to:' + cm + '.state.doc.length,insert:""},selection:{anchor:0}})');
+      await c.evalJS(light ? `(() => {const input=${field};input.value='';input.dispatchEvent(new Event('input'));})()` :
+        cm + '.dispatch({changes:{from:0,to:' + cm + '.state.doc.length,insert:""},selection:{anchor:0}})');
     }
     await c.evalJS('window.ideInputTrace.length=0;window.ideCompositionDispatches=0');
-    await c.click('.cm-line',.04);
+    await c.click(light ? fieldSelector : '.cm-line',.04,.035);
     await c.until('document.documentElement.classList.contains("editor-ime-visible")');
     await device.wait(670);
     if (round===1 && process.env.XJ_IDE_FCITX_STARTS_ENGLISH) await type('globe');
-    const equals = expected => c.evalJS(body + '===' + js(expected));
+    const equals = expected => c.evalJS(source + '===' + js(expected));
     await type('n','i');
-    const preedit=await equals('ni') && await c.evalJS(cm + '.composing');
+    const preedit=await equals('ni') && await c.evalJS(composing);
     await type('erase');
     const erased=await equals('n');
     await type('i','h','a','o');
@@ -92,17 +101,17 @@ async function testIME(c) {
     device.key(4);
     await c.until('!document.documentElement.classList.contains("editor-ime-visible")');
     const evidence=await c.evalJS('({trace:window.ideInputTrace,dispatches:window.ideCompositionDispatches,length:' +
-      cm + '.state.doc.length})');
+      source + '.length})');
     const record={round,preedit,erased,candidateShown,committed,afterCommit,firstBackspaceRetained,afterSecond,mixed,keyboardDismissed:true,
       finalExact:await equals('你ab'),...evidence};
     report.push(record);
     const {trace,...summary}=record;
     console.log('IME',JSON.stringify(summary));
-    device.save('android-ide-ime.json',report);
+    device.save(light ? 'android-ide-ime-light.json' : 'android-ide-ime.json',report);
   }
 }
 
-async function testMemory(c, startup, light) {
+async function testMemory(c, startup, light, loadOnly) {
   const evidence={startup,offline:await c.evalJS('!navigator.onLine')};
   const filename=light ? 'android-ide-light-pss.json' : 'android-ide-pss.json';
   const field='document.querySelector(".pro-light-editor textarea")';
@@ -121,6 +130,10 @@ async function testMemory(c, startup, light) {
   evidence.exactLoaded=true;
   evidence.loaded=device.memoryPss();
   device.save(filename,evidence);
+  if (loadOnly) {
+    console.log('PSS after exact 50000-line load',JSON.stringify(evidence));
+    return;
+  }
   if (light) {
     await c.click('.pro-light-editor textarea',.06,.08);
     await c.until(field + '===document.activeElement');
@@ -261,9 +274,9 @@ async function testHandles(c) {
 
 async function main() {
   const mode=process.env.XJ_IDE_INPUT_MODE;
-  const runIME=!mode || mode==='ime';
-  const light=mode==='light-pss';
-  const runMemory=!mode || mode==='pss' || light;
+  const runIME=!mode || mode==='ime' || mode==='ime-light';
+  const light=mode==='light-pss' || mode==='ime-light';
+  const runMemory=!mode || mode==='pss' || mode==='light-pss' || mode==='load-only';
   const runClipboard=!mode || mode==='clipboard';
   const runHandles=!mode || mode==='handles';
   const usesNativeInput=runIME || runClipboard || runHandles;
@@ -275,7 +288,7 @@ async function main() {
     const startup=device.memoryPss();
     await setup(c,runMemory,light);
     if (runIME) {
-      try { await testIME(c); }
+      try { await testIME(c,light); }
       catch (error) { console.error(error);device.screenshot('android-ide-ime-failure.png');process.exitCode=1; }
     }
     if (runClipboard) {
@@ -287,7 +300,7 @@ async function main() {
       device.key(4);
       await c.until('!document.documentElement.classList.contains("editor-ime-visible")');
     }
-    if (runMemory) await testMemory(c,startup,light);
+    if (runMemory) await testMemory(c,startup,light,mode==='load-only');
   } finally {
     c.close();
     if (original) device.device('shell','ime','set',original);

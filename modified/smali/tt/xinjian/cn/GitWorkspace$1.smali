@@ -22,7 +22,7 @@
 .method constructor <init>(Lorg/eclipse/jgit/util/SystemReader;Ljava/io/File;)V
     .locals 0
 
-    .line 67
+    .line 69
     iput-object p2, p0, Ltt/xinjian/cn/GitWorkspace$1;->val$root:Ljava/io/File;
 
     invoke-direct {p0, p1}, Lorg/eclipse/jgit/util/SystemReader$Delegate;-><init>(Lorg/eclipse/jgit/util/SystemReader;)V
@@ -35,7 +35,7 @@
 .method public getenv(Ljava/lang/String;)Ljava/lang/String;
     .locals 1
 
-    .line 69
+    .line 71
     const-string v0, "GIT_CONFIG_NOSYSTEM"
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -58,7 +58,7 @@
 .method public openJGitConfig(Lorg/eclipse/jgit/lib/Config;Lorg/eclipse/jgit/util/FS;)Lorg/eclipse/jgit/storage/file/FileBasedConfig;
     .locals 4
 
-    .line 78
+    .line 80
     new-instance v0, Lorg/eclipse/jgit/storage/file/FileBasedConfig;
 
     new-instance v1, Ljava/io/File;
@@ -77,7 +77,7 @@
 .method public openSystemConfig(Lorg/eclipse/jgit/lib/Config;Lorg/eclipse/jgit/util/FS;)Lorg/eclipse/jgit/storage/file/FileBasedConfig;
     .locals 4
 
-    .line 72
+    .line 74
     new-instance v0, Lorg/eclipse/jgit/storage/file/FileBasedConfig;
 
     new-instance v1, Ljava/io/File;
@@ -96,7 +96,7 @@
 .method public openUserConfig(Lorg/eclipse/jgit/lib/Config;Lorg/eclipse/jgit/util/FS;)Lorg/eclipse/jgit/storage/file/FileBasedConfig;
     .locals 4
 
-    .line 75
+    .line 77
     new-instance v0, Lorg/eclipse/jgit/storage/file/FileBasedConfig;
 
     new-instance v1, Ljava/io/File;

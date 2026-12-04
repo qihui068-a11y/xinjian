@@ -5,6 +5,8 @@
 
 许可证正文所在位置，路径相对于 `modified/assets/www/`。
 
+0.9.9 的工程归档与 GitHub 协作继续使用表中的 JGit。GitHub Device Flow 和 REST 通过官方接口访问，本版无新增依赖包。
+
 | 组件 | 用途 | 许可证 | 正文位置 |
 | --- | --- | --- | --- |
 | QuickJS、quickjs-emscripten | JS Worker 引擎（适配包 `0.32.0`，见 `runner/package-lock.json`） | MIT | `QuickJS-LICENSE.txt` |

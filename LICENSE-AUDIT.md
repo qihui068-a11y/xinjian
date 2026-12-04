@@ -50,3 +50,7 @@ Android 兼容改动集中在流 API、进程 ID 和字符串 API。另调整了
 - 2026-12-04 执行 `npm audit --omit=dev`，编辑器运行依赖无匹配公告。使用本地构建资源，针对着色、折叠与移动端输入复用 CodeMirror API。Acode 采用 Ace，未移植该应用源码。Git 工作区保留现有 JGit 和差异交互，未添加 Merge 依赖。
 
 [CodeMirror 官方文档与更新日志](https://codemirror.net/docs/) · [Lezer](https://github.com/lezer-parser) · [Acode 源码与历史](https://github.com/Acode-Foundation/Acode)
+
+## 0.9.9 远程协作
+
+沿用原版本的 Eclipse JGit 7.8.1（EDL 1.0）及 Android 兼容适配。工程归档复用 JGit Bundle 和 Android ZIP，授权复用 Android Keystore、HTTPS 与 GitHub 官方接口。未移植 Acode、PuppyGit、libgit2、isomorphic-git 或 CodeMirror Merge 源码。本版无新增第三方依赖。

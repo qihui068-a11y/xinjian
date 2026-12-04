@@ -3,40 +3,36 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/lang/Runnable;
+.implements Ljava/io/FilenameFilter;
 
 
 # instance fields
-.field public final synthetic f$0:Ltt/xinjian/cn/ProjectFiles;
-
-.field public final synthetic f$1:Ljava/lang/String;
+.field public final synthetic f$0:Ljava/lang/String;
 
 
 # direct methods
-.method public synthetic constructor <init>(Ltt/xinjian/cn/ProjectFiles;Ljava/lang/String;)V
+.method public synthetic constructor <init>(Ljava/lang/String;)V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
-    iput-object p1, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$0:Ltt/xinjian/cn/ProjectFiles;
-
-    iput-object p2, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$1:Ljava/lang/String;
+    iput-object p1, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$0:Ljava/lang/String;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final run()V
-    .locals 2
+.method public final accept(Ljava/io/File;Ljava/lang/String;)Z
+    .locals 1
 
     .line 0
-    iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$0:Ltt/xinjian/cn/ProjectFiles;
+    iget-object v0, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$0:Ljava/lang/String;
 
-    iget-object v1, p0, Ltt/xinjian/cn/ProjectFiles$$ExternalSyntheticLambda2;->f$1:Ljava/lang/String;
+    invoke-static {v0, p1, p2}, Ltt/xinjian/cn/ProjectFiles;->lambda$cleanStages$2(Ljava/lang/String;Ljava/io/File;Ljava/lang/String;)Z
 
-    invoke-virtual {v0, v1}, Ltt/xinjian/cn/ProjectFiles;->lambda$notifyExport$4$tt-xinjian-cn-ProjectFiles(Ljava/lang/String;)V
+    move-result p1
 
-    return-void
+    return p1
 .end method

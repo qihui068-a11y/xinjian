@@ -35,10 +35,15 @@ public final class ProjectFiles {
     private static final int MAX_CONTENT = 64 * 1024 * 1024;
     private static final int MAX_ENTRIES = 4096;
     private static final String ZIP_METADATA = ".xinjian-project.json";
+    private static final String ZIP_HISTORY = ".xinjian-history.bundle";
+    private static final java.util.regex.Pattern CREDENTIAL = java.util.regex.Pattern.compile(
+            "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{24,}|github_pat_[A-Za-z0-9_]{30,}|(?:AKIA|ASIA)[A-Z0-9]{16}");
     private final Activity activity;
     private final WebView web;
     private final File root;
+    private final File backups;
     private final GitWorkspace git;
+    private static boolean recoveredStaging;
     private File importZip;
     private int importLength;
     private File exportZip;
@@ -47,6 +52,7 @@ public final class ProjectFiles {
         this.activity = activity;
         this.web = web;
         root = new File(activity.getFilesDir(), "projects-v1");
+        backups = new File(activity.getFilesDir(), "project-backups-v1");
         git = new GitWorkspace(this, activity);
     }
 
@@ -60,6 +66,7 @@ public final class ProjectFiles {
 
     private Object run(String operation, String id, String path, String value) throws Exception {
         directory(root);
+        recoverStaging();
         switch (operation) {
             case "gitAvailable": return GitWorkspace.available();
             case "gitStart":
@@ -70,6 +77,10 @@ public final class ProjectFiles {
                 try { return git.poll(id); }
                 catch (IOException error) { throw new ProjectError(error.getMessage()); }
             case "gitCancel": return git.cancel(id);
+            case "githubCancelFlow": return git.cancelDeviceFlow(id);
+            case "githubOpenUrl":
+                try { return git.openGithub(path); }
+                catch (IOException error) { throw new ProjectError(error.getMessage()); }
             case "list": return list();
             case "create": return create(path, null, null);
             case "createTemplate":
@@ -79,6 +90,10 @@ public final class ProjectFiles {
             case "importChunk": return append(id, path, value);
             case "importFinish": return finish(id, path);
             case "importCancel": cancel(id); return true;
+            case "backupList": return backupList();
+            case "backupInspect": return inspectBackup(id);
+            case "backupRestore": return restoreBackup(id, path);
+            case "backupDelete": return deleteBackup(id);
         }
         if (git.locksProject(id) || "deleteProject".equals(operation) && git.busy(id)) {
             throw new ProjectError("工程正在执行 Git 操作，请稍候。");
@@ -92,7 +107,11 @@ public final class ProjectFiles {
             save(project, info);
             return info;
         }
-        if ("export".equals(operation)) return export(files, info);
+        if ("export".equals(operation) || "backupCreate".equals(operation)) {
+            if (git.busy(id)) throw new ProjectError("工程正在执行 Git 操作，请稍候。");
+            boolean history = "history".equals(path);
+            return "export".equals(operation) ? export(files, info, history) : createBackup(files, info, history);
+        }
         if ("favorite".equals(operation)) {
             info.put("favorite", Boolean.parseBoolean(value));
             save(project, info);
@@ -236,7 +255,18 @@ public final class ProjectFiles {
         File stage = new File(root, ".stage-" + id), files = new File(stage, "files");
         try {
             directory(files);
-            String entry = zip == null ? (template == null ? "" : seed(files, template)) : unpack(zip, files);
+            String entry;
+            if (zip == null) entry = template == null ? "" : seed(files, template);
+            else {
+                File bundle = new File(stage, "history.bundle");
+                JSONObject archive = unpack(zip, files, bundle);
+                entry = archive.optString("entry");
+                if (bundle.isFile()) {
+                    if (!GitWorkspace.available()) throw new ProjectError("恢复 Git 历史需要 Android 11 或更新版本。");
+                    git.restoreHistory(files, bundle, archive.optString("branch"));
+                    if (!bundle.delete()) throw new IOException("无法清理临时历史文件。");
+                }
+            }
             JSONObject info = new JSONObject().put("id", id).put("name", name).put("entry", entry)
                     .put("opened", System.currentTimeMillis());
             save(stage, info);
@@ -337,7 +367,9 @@ public final class ProjectFiles {
     }
 
     static void validatePath(String path) throws ProjectError {
-        if (path.length() > 800 || path.equals(ZIP_METADATA)) throw new ProjectError("文件路径无效。");
+        if (path.length() > 800 || path.equalsIgnoreCase(ZIP_METADATA) || path.equalsIgnoreCase(ZIP_HISTORY)) {
+            throw new ProjectError("文件路径无效。");
+        }
         String[] parts = path.split("/", -1);
         if (parts.length > 32) throw new ProjectError("目录层级超过限制。");
         for (String part : parts) component(part);
@@ -503,27 +535,29 @@ public final class ProjectFiles {
         if (tokenMatches(token)) { importZip.delete(); importZip = null; }
     }
 
-    private static String unpack(File zip, File files) throws Exception {
+    private static JSONObject unpack(File zip, File files, File bundle) throws Exception {
         int entries = 0;
         long bytes = 0;
-        String entry = "";
+        JSONObject metadata = new JSONObject();
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         Map<String, String> cases = new HashMap<>();
         int expected;
         try (ZipFile directory = new ZipFile(zip)) { expected = directory.size(); }
-        if (expected > MAX_ENTRIES + 1) throw new ProjectError("ZIP 内有过多文件。");
+        if (expected > MAX_ENTRIES + 2) throw new ProjectError("ZIP 内有过多文件。");
         rejectZipLinks(zip, expected);
         try (ZipInputStream stream = new ZipInputStream(new BufferedInputStream(new FileInputStream(zip)))) {
             for (ZipEntry item; (item = stream.getNextEntry()) != null;) {
                 String path = item.getName();
                 if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
-                if (++entries > MAX_ENTRIES + 1) throw new ProjectError("ZIP 内有过多文件。");
+                if (++entries > MAX_ENTRIES + 2) throw new ProjectError("ZIP 内有过多文件。");
                 if (!seen.add(path)) throw new ProjectError("ZIP 内含重复路径。");
                 rejectCaseConflict(cases, path);
                 if (path.equals(ZIP_METADATA) && !item.isDirectory()) {
                     ByteArrayOutputStream data = new ByteArrayOutputStream();
                     transfer(stream, data, 16 * 1024);
-                    entry = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8)).optString("entry");
+                    metadata = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+                } else if (path.equals(ZIP_HISTORY) && !item.isDirectory()) {
+                    try (OutputStream target = new FileOutputStream(bundle)) { transfer(stream, target, MAX_ZIP); }
                 } else {
                     File output = resolve(files, path);
                     if (item.isDirectory()) { directory(output); transfer(stream, new ByteArrayOutputStream(), 0); }
@@ -538,7 +572,9 @@ public final class ProjectFiles {
         }
         if (expected != entries) throw new ProjectError("ZIP 文件不完整。");
         tree(files);
-        return !entry.isEmpty() && resolve(files, entry).isFile() ? entry : "";
+        if (metadata.optBoolean("history") != bundle.isFile()) throw new ProjectError("ZIP 的 Git 历史与目录清单不符。");
+        String entry = metadata.optString("entry");
+        return metadata.put("entry", !entry.isEmpty() && resolve(files, entry).isFile() ? entry : "");
     }
 
     private static int shortLE(RandomAccessFile file) throws IOException {
@@ -581,31 +617,173 @@ public final class ProjectFiles {
         throw new ProjectError("ZIP 目录格式无效。");
     }
 
-    private boolean export(File files, JSONObject info) throws Exception {
-        if (exportZip != null) throw new ProjectError("请先完成正在进行的工程导出。");
-        File zip = File.createTempFile("xj-export-", ".zip", activity.getCacheDir());
-        boolean ready = false;
+    static boolean secretPath(String path) {
+        for (String part : path.toLowerCase(java.util.Locale.ROOT).split("/")) {
+            if (part.matches("(?:\\.local|\\.ssh|\\.aws|\\.git-credentials|\\.netrc|\\.npmrc|\\.pypirc|id_rsa|id_ed25519|.*\\.(?:jks|keystore|p12|pfx|pem|key))") ||
+                    part.equals(".env") || part.startsWith(".env.") && !part.equals(".env.example")) return true;
+        }
+        return false;
+    }
+
+    private static void cleanStages(File directory, String prefixes) {
+        File[] staged = directory.listFiles((parent, name) ->
+                name.matches(prefixes + "[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"));
+        if (staged != null) for (File item : staged) erase(item);
+    }
+
+    private void recoverStaging() {
+        synchronized (ProjectFiles.class) {
+            if (recoveredStaging) return;
+            cleanStages(root, "(?:\\.stage-|\\.git-clone-|\\.deleted-)");
+            cleanStages(backups, "(?:\\.pending-|\\.deleted-)");
+            recoveredStaging = true;
+        }
+    }
+
+    static boolean privateArchivePath(String path) {
+        if (secretPath(path)) return true;
+        for (String part : path.toLowerCase(java.util.Locale.ROOT).split("/")) {
+            if (part.matches("(?:\\.cache|__pycache__|\\.gradle|\\.idea|.*\\.tmp)")) return true;
+        }
+        return false;
+    }
+
+    static boolean containsCredential(InputStream in) throws IOException {
+        byte[] bytes = new byte[8192 + 384];
+        int tail = 0;
+        for (int count; (count = in.read(bytes, tail, bytes.length - tail)) != -1;) {
+            if (count == 0) continue;
+            int length = tail + count;
+            if (CREDENTIAL.matcher(new String(bytes, 0, length, StandardCharsets.ISO_8859_1)).find()) return true;
+            tail = Math.min(384, length);
+            System.arraycopy(bytes, length - tail, bytes, 0, tail);
+        }
+        return false;
+    }
+
+    private JSONObject archive(File files, JSONObject info, File zip, boolean history) throws Exception {
+        File bundle = null;
         try {
+            JSONObject manifest = new JSONObject().put("entry", info.optString("entry")).put("history", history);
+            if (history) {
+                if (!GitWorkspace.available()) throw new ProjectError("导出 Git 历史需要 Android 11 或更新版本。");
+                bundle = File.createTempFile("xj-history-", ".bundle", activity.getCacheDir());
+                manifest.put("branch", git.exportHistory(files, bundle, MAX_ZIP));
+            }
             JSONArray nodes = tree(files);
+            int saved = 0, omitted = 0;
             long total = 0;
-            try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zip)))) {
-                out.putNextEntry(new ZipEntry(ZIP_METADATA));
-                out.write(new JSONObject().put("entry", info.getString("entry")).toString().getBytes(StandardCharsets.UTF_8));
-                out.closeEntry();
+            try (FileOutputStream file = new FileOutputStream(zip);
+                 ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(file))) {
                 for (int i = 0; i < nodes.length(); i++) {
                     JSONObject node = nodes.getJSONObject(i);
                     String path = node.getString("path");
                     boolean folder = node.getBoolean("directory");
+                    if (privateArchivePath(path)) { omitted++; continue; }
+                    File item = resolve(files, path);
+                    if (!folder) {
+                        if (item.length() > MAX_CONTENT - total) throw new ProjectError("工程内容超过 64 MiB。");
+                        try (InputStream input = new BufferedInputStream(new FileInputStream(item))) {
+                            if (containsCredential(input)) { omitted++; continue; }
+                        }
+                    }
                     out.putNextEntry(new ZipEntry(folder ? path + "/" : path));
                     if (!folder) {
-                        try (InputStream input = new FileInputStream(resolve(files, path))) {
-                            total += transfer(input, out, MAX_CONTENT - total);
-                        }
+                        try (InputStream input = new FileInputStream(item)) { total += transfer(input, out, MAX_CONTENT - total); }
+                        saved++;
                     }
                     out.closeEntry();
                 }
+                if (bundle != null) {
+                    out.putNextEntry(new ZipEntry(ZIP_HISTORY));
+                    try (InputStream input = new FileInputStream(bundle)) { transfer(input, out, MAX_ZIP); }
+                    out.closeEntry();
+                }
+                out.putNextEntry(new ZipEntry(ZIP_METADATA));
+                out.write(manifest.toString().getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+                out.finish();
+                out.flush();
+                file.getFD().sync();
             }
             if (zip.length() > MAX_ZIP) throw new ProjectError("ZIP 超过 32 MiB。");
+            return manifest.put("fileCount", saved).put("omitted", omitted);
+        } finally { if (bundle != null) bundle.delete(); }
+    }
+
+    private static String sha256(File file) throws Exception {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] chunk = new byte[8192];
+            for (int size; (size = in.read(chunk)) != -1;) digest.update(chunk, 0, size);
+        }
+        return android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP);
+    }
+
+    private File backup(String id) throws Exception {
+        if (!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")) throw new ProjectError("备份不存在。");
+        File file = new File(backups, id);
+        if (!file.isDirectory() || !direct(file)) throw new ProjectError("备份不存在。");
+        return file;
+    }
+
+    private JSONArray backupList() throws Exception {
+        directory(backups);
+        JSONArray result = new JSONArray();
+        for (File item : children(backups)) {
+            if (!item.getName().matches("[a-f0-9-]{36}") || !item.isDirectory() || !direct(item)) continue;
+            try { result.put(metadata(item)); }
+            catch (IOException | JSONException damaged) { /* Partial and damaged backups are never offered for restore. */ }
+        }
+        return result;
+    }
+
+    private JSONObject createBackup(File files, JSONObject info, boolean history) throws Exception {
+        directory(backups);
+        JSONArray listed = backupList();
+        if (listed.length() >= 16) throw new ProjectError("最多保留 16 份本机工程备份。");
+        long used = 0;
+        for (int i = 0; i < listed.length(); i++) used += listed.getJSONObject(i).optLong("size");
+        String id = UUID.randomUUID().toString();
+        File stage = new File(backups, ".pending-" + id), zip = new File(stage, "project.zip");
+        try {
+            directory(stage);
+            JSONObject record = archive(files, info, zip, history).put("id", id).put("source", info.getString("id"))
+                    .put("name", info.getString("name")).put("created", System.currentTimeMillis())
+                    .put("size", zip.length()).put("digest", sha256(zip));
+            if (used + zip.length() > 128L << 20) throw new ProjectError("本机工程备份总量最多为 128 MiB。");
+            save(stage, record);
+            if (!stage.renameTo(new File(backups, id))) throw new ProjectError("无法发布工程备份。");
+            return record;
+        } finally { erase(stage); }
+    }
+
+    private JSONObject inspectBackup(String id) throws Exception {
+        File file = backup(id), zip = new File(file, "project.zip");
+        JSONObject record = metadata(file);
+        if (!zip.isFile() || !direct(zip) || zip.length() != record.getLong("size") || zip.length() > MAX_ZIP ||
+                !sha256(zip).equals(record.getString("digest"))) throw new ProjectError("备份校验失败，原工程已保留。");
+        return record;
+    }
+
+    private JSONObject restoreBackup(String id, String name) throws Exception {
+        inspectBackup(id);
+        return create(name, new File(backup(id), "project.zip"), null);
+    }
+
+    private boolean deleteBackup(String id) throws Exception {
+        File file = backup(id), removed = new File(backups, ".deleted-" + UUID.randomUUID());
+        if (!file.renameTo(removed)) throw new ProjectError("无法移除备份。");
+        erase(removed);
+        return true;
+    }
+
+    private boolean export(File files, JSONObject info, boolean history) throws Exception {
+        if (exportZip != null) throw new ProjectError("请先完成正在进行的工程导出。");
+        File zip = File.createTempFile("xj-export-", ".zip", activity.getCacheDir());
+        boolean ready = false;
+        try {
+            archive(files, info, zip, history);
             String name = info.getString("name");
             exportZip = zip;
             activity.runOnUiThread(() -> {

@@ -3,12 +3,14 @@ package tt.xinjian.cn;
 import android.app.Activity;
 import android.os.Build;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.FetchCommand;
 import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.MergeResult;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
+import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheEntry;
@@ -138,6 +140,12 @@ final class GitWorkspace {
         return jobs.values().stream().anyMatch(job -> !job.done && job.project.equals(id));
     }
 
+    boolean cancelDeviceFlow(String flow) {
+        return github.cancel(flow);
+    }
+
+    boolean openGithub(String address) throws Exception { return github.open(address); }
+
     synchronized boolean locksProject(String id) {
         return jobs.values().stream().anyMatch(job -> !job.done && job.project.equals(id) &&
                 Arrays.asList("init", "checkout", "pull", "merge", "resolve", "abortMerge").contains(job.operation));
@@ -192,6 +200,7 @@ final class GitWorkspace {
         if (job.oversized) return "Git 对象超过 128 MiB 限制。";
         if (job.cancelled) return "操作已取消。";
         if (error instanceof LinkageError) return "当前 Android 缺少 Git 引擎所需组件：" + error.getMessage();
+        if (job.files == null && !(error instanceof IOException)) return "无法读取 GitHub 响应，请稍后重试。";
         String detail = error.getMessage();
         if (detail == null) return "Git 操作失败。";
         Throwable cause = error.getCause();
@@ -232,6 +241,7 @@ final class GitWorkspace {
                 case "status": return status(git);
                 case "log": return history(git, options);
                 case "diff": return diff(repo, options);
+                case "show": return show(repo, options);
                 case "branches": return branches(repo);
                 case "conflict": return conflict(repo, path(options));
                 default: return mutate(git, options, job);
@@ -336,10 +346,15 @@ final class GitWorkspace {
         String ref = options.optString("branch").trim();
         if (!ref.isEmpty()) command.setBranch(Constants.R_HEADS + branch(ref));
         if (bundle == null && options.optBoolean("shallow")) command.setDepth(1);
-        if (bundle == null && options.optBoolean("authenticated")) command.setCredentialsProvider(credentials(url));
+        boolean authenticated = bundle == null && options.optBoolean("authenticated");
+        if (authenticated) command.setCredentialsProvider(credentials(url, true));
         try (Git git = command.call()) {
             Repository repo = git.getRepository();
             configureRepository(repo);
+            if (bundle == null) {
+                repo.getConfig().setBoolean("xinjian", null, "githubAuth", authenticated);
+                repo.getConfig().save();
+            }
             if (bundle != null) {
                 StoredConfig config = repo.getConfig();
                 config.unsetSection("remote", "origin");
@@ -397,9 +412,13 @@ final class GitWorkspace {
         });
     }
 
-    private CredentialsProvider credentials(String url) throws Exception {
-        if (!"github.com".equalsIgnoreCase(new URI(url).getHost())) return null;
+    private CredentialsProvider credentials(String url, boolean required) throws Exception {
+        if (!"github.com".equalsIgnoreCase(new URI(url).getHost())) {
+            if (required) throw failure("GitHub 登录只能用于 github.com 的仓库。");
+            return null;
+        }
         String token = github.token();
+        if (required && token == null) throw failure("请先通过工程管理中的 GitHub 面板登录。");
         return token == null ? null : new UsernamePasswordCredentialsProvider("x-access-token", token);
     }
 
@@ -455,13 +474,103 @@ final class GitWorkspace {
     }
 
     private static boolean sensitive(String path) {
-        for (String segment : path.toLowerCase(Locale.ROOT).split("/")) {
-            if (segment.equals(".local") || segment.equals(".env") ||
-                    segment.startsWith(".env.") && !segment.equals(".env.example") ||
-                    segment.matches(".*\\.(jks|keystore|p12|pfx|pem|key)") ||
-                    segment.equals("id_rsa") || segment.equals("id_ed25519")) return true;
+        return ProjectFiles.secretPath(path);
+    }
+
+    private static List<Ref> historyRefs(Repository repo) throws IOException {
+        List<Ref> refs = new ArrayList<>(repo.getRefDatabase().getRefsByPrefix(Constants.R_HEADS, Constants.R_TAGS));
+        if (refs.isEmpty() || refs.size() > 96) throw failure("备份 Git 历史最多支持 96 个本地分支及标签。");
+        return refs;
+    }
+
+    private static void verifyHistory(Repository repo, List<Ref> refs) throws Exception {
+        long bytes = 0;
+        int commits = 0, entries = 0;
+        Set<ObjectId> trees = new HashSet<>(), blobs = new HashSet<>();
+        try (RevWalk walk = new RevWalk(repo)) {
+            for (Ref ref : refs) {
+                if (!Repository.isValidRefName(ref.getName()) || ref.isSymbolic() || ref.getObjectId() == null) {
+                    throw failure("Git 历史包含无效引用。");
+                }
+                RevCommit head = walk.parseCommit(ref.getObjectId());
+                validateTree(repo, head.getTree());
+                walk.markStart(head);
+            }
+            for (RevCommit revision : walk) {
+                if (++commits > 5000) throw failure("Git 历史超过 5000 个提交。");
+                if (!trees.add(revision.getTree().copy())) continue;
+                try (TreeWalk tree = new TreeWalk(repo)) {
+                    tree.addTree(revision.getTree());
+                    tree.setRecursive(true);
+                    while (tree.next()) {
+                        if (++entries > 150000) throw failure("Git 历史文件过多，请使用仅源码备份。");
+                        String path = tree.getPathString();
+                        ProjectFiles.validatePath(path);
+                        if (ProjectFiles.privateArchivePath(path)) throw failure("Git 历史包含本地凭据或缓存路径，请使用仅源码备份。");
+                        FileMode mode = tree.getFileMode(0);
+                        if (mode != FileMode.REGULAR_FILE && mode != FileMode.EXECUTABLE_FILE) {
+                            throw failure("Git 历史含链接或子模块，请使用仅源码备份。");
+                        }
+                        ObjectId id = tree.getObjectId(0);
+                        if (!blobs.add(id)) continue;
+                        ObjectLoader object = repo.open(id, Constants.OBJ_BLOB);
+                        long size = object.getSize();
+                        if (size > MAX_BLOB || (bytes += size) > MAX_TREE) throw failure("Git 历史超出校验容量。");
+                        try (InputStream in = object.openStream()) {
+                            if (ProjectFiles.containsCredential(in)) throw failure("Git 历史匹配到凭据格式，请使用仅源码备份。");
+                        }
+                    }
+                }
+            }
         }
-        return false;
+    }
+
+    String exportHistory(File files, File bundle, long limit) throws Exception {
+        try (Repository repo = new FileRepositoryBuilder().setWorkTree(files).setGitDir(new File(files, ".git"))
+                .setMustExist(true).build()) {
+            String branch = localBranch(repo);
+            if (repo.resolve(Constants.HEAD) == null || repo.getRepositoryState() != RepositoryState.SAFE) {
+                throw failure("项目需要有已提交的本地分支并完成正在进行的 Git 操作。");
+            }
+            List<Ref> refs = historyRefs(repo);
+            verifyHistory(repo, refs);
+            BundleWriter writer = new BundleWriter(repo);
+            for (Ref ref : refs) writer.include(ref);
+            try (FileOutputStream stream = new FileOutputStream(bundle);
+                 OutputStream limited = new FilterOutputStream(stream) {
+                     long written;
+                     @Override public void write(byte[] data, int start, int size) throws IOException {
+                         if ((written += size) > limit) throw failure("Git 历史超过 ZIP 容量。");
+                         out.write(data, start, size);
+                     }
+                     @Override public void write(int value) throws IOException {
+                         if (++written > limit) throw failure("Git 历史超过 ZIP 容量。");
+                         out.write(value);
+                     }
+                 };
+                 BufferedOutputStream buffer = new BufferedOutputStream(limited)) {
+                writer.writeBundle(NullProgressMonitor.INSTANCE, buffer);
+            }
+            return branch;
+        }
+    }
+
+    void restoreHistory(File files, File bundle, String branch) throws Exception {
+        branch = branch(branch);
+        configure(privateRoot);
+        try (Git git = Git.init().setDirectory(files).setInitialBranch(branch).call()) {
+            Repository repo = git.getRepository();
+            configureRepository(repo);
+            git.fetch().setRemote(bundle.toURI().toASCIIString()).setCheckFetchedObjects(true)
+                    .setRefSpecs(new RefSpec("refs/heads/*:refs/heads/*"), new RefSpec("refs/tags/*:refs/tags/*"))
+                    .setTransportConfigCallback(transport -> {
+                        if (!(transport instanceof TransportBundle)) throw new IllegalArgumentException("历史文件必须为 Git Bundle。");
+                        transport.setCheckFetchedObjects(true);
+                    }).call();
+            if (repo.resolve(Constants.R_HEADS + branch) == null) throw failure("备份中的当前分支不存在。");
+            verifyHistory(repo, historyRefs(repo));
+            git.reset().setMode(ResetCommand.ResetType.MIXED).setRef(Constants.HEAD).call();
+        }
     }
 
     private static JSONArray array(Collection<String> values) {
@@ -494,7 +603,11 @@ final class GitWorkspace {
         }
         return new JSONObject().put("initialized", true).put("branch", branch).put("clean", status.isClean())
                 .put("mode", repo.getRepositoryState().name()).put("remote", repo.getConfig().getString("remote", "origin", "url"))
+                .put("githubAuth", repo.getConfig().getBoolean("xinjian", null, "githubAuth", false))
                 .put("tracking", tracking == null ? "" : tracking.getRemoteTrackingBranch())
+                .put("upstream", repo.getConfig().getString("branch", branch, "merge"))
+                .put("fetchedAt", repo.getConfig().getLong("xinjian", null, "fetchedAt", 0))
+                .put("fetchedRefs", repo.getConfig().getInt("xinjian", null, "fetchedRefs", 0))
                 .put("ahead", tracking == null ? 0 : tracking.getAheadCount())
                 .put("behind", tracking == null ? 0 : tracking.getBehindCount())
                 .put("added", array(status.getAdded())).put("changed", array(status.getChanged()))
@@ -612,6 +725,21 @@ final class GitWorkspace {
         }
     }
 
+    private static JSONObject show(Repository repo, JSONObject options) throws Exception {
+        String name = path(options);
+        try (RevWalk walk = new RevWalk(repo)) {
+            RevCommit revision = commit(walk, options.getString("commit"));
+            try (TreeWalk file = TreeWalk.forPath(repo, name, revision.getTree())) {
+                if (file == null || file.getFileMode(0) != FileMode.REGULAR_FILE &&
+                        file.getFileMode(0) != FileMode.EXECUTABLE_FILE) throw failure("此版本没有该文件。");
+                byte[] bytes = repo.open(file.getObjectId(0), Constants.OBJ_BLOB).getBytes(160 * 1024);
+                if (RawText.isBinary(bytes)) throw failure("二进制内容无法在面板内预览。");
+                return new JSONObject().put("path", name).put("commit", revision.name()).put("text",
+                        StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString());
+            }
+        }
+    }
+
     private static JSONObject conflict(Repository repo, String path) throws Exception {
         DirCache index = repo.readDirCache();
         JSONObject values = new JSONObject();
@@ -686,6 +814,16 @@ final class GitWorkspace {
                 return merge(git, options.getString("ref"), false);
             case "remote":
                 setRemote(repo, remoteUrl(options.getString("url")));
+                repo.getConfig().setBoolean("xinjian", null, "githubAuth", options.optBoolean("authenticated"));
+                repo.getConfig().save();
+                break;
+            case "upstream":
+                name = branch(options.getString("target"));
+                if (repo.exactRef(Constants.R_REMOTES + "origin/" + name) == null ||
+                        repo.getConfig().getString("remote", "origin", "url") == null) {
+                    throw failure("请先 Fetch 对应的 origin 分支。");
+                }
+                setUpstream(repo, localBranch(repo), name);
                 break;
             case "resolve":
                 resolveConflict(git, options);
@@ -780,9 +918,35 @@ final class GitWorkspace {
 
     private static void setRemote(Repository repo, String url) throws IOException {
         StoredConfig config = repo.getConfig();
+        if (!url.equals(config.getString("remote", "origin", "url"))) {
+            config.unset("xinjian", null, "fetchedAt");
+            config.unset("xinjian", null, "fetchedRefs");
+        }
         config.setString("remote", "origin", "url", url);
         config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*");
         config.save();
+    }
+
+    private static String localBranch(Repository repo) throws IOException {
+        String name = repo.getBranch();
+        if (name == null || !(Constants.R_HEADS + name).equals(repo.getFullBranch())) throw failure("请先切换到本地分支。");
+        return name;
+    }
+
+    private static void setUpstream(Repository repo, String local, String target) throws IOException {
+        StoredConfig config = repo.getConfig();
+        config.setString("branch", local, "remote", "origin");
+        config.setString("branch", local, "merge", Constants.R_HEADS + target);
+        config.save();
+    }
+
+    private static IOException pushFailure(RemoteRefUpdate item) {
+        switch (item.getStatus()) {
+            case REJECTED_NONFASTFORWARD: return failure("远程分支已有其他提交，请先 Fetch 并处理分歧。");
+            case REJECTED_REMOTE_CHANGED: return failure("推送期间远程分支已变化，请重新 Fetch。");
+            case NON_EXISTING: return failure("目标分支不存在。请检查所选分支。");
+            default: return failure("远程拒绝推送，请核对分支保护、仓库写权限或网络（" + item.getStatus().name() + "）。");
+        }
     }
 
     private JSONObject sync(Git git, JSONObject options, Job job) throws Exception {
@@ -790,48 +954,66 @@ final class GitWorkspace {
         String url = repo.getConfig().getString("remote", "origin", "url");
         if (url == null) throw failure("请先设置 origin 远程地址。");
         remoteUrl(url);
-        CredentialsProvider auth = credentials(url);
+        boolean githubHost = "github.com".equalsIgnoreCase(new URI(url).getHost());
+        boolean authenticate = repo.getConfig().getBoolean("xinjian", null, "githubAuth", false);
+        boolean push = "push".equals(job.operation);
+        boolean required = push || authenticate || options.optBoolean("authenticated");
+        boolean legacy = repo.getConfig().getString("xinjian", null, "githubAuth") == null;
+        CredentialsProvider auth = githubHost && (required || legacy) ? credentials(url, required) : null;
         if ("push".equals(job.operation)) {
-            String branch = repo.getBranch();
+            String branch = localBranch(repo);
+            String target = branch(options.optString("target", branch));
             if (!url.equals(options.optString("url")) || !branch.equals(options.optString("branch")) ||
                     !repo.getFullBranch().equals(Constants.R_HEADS + branch) || repo.resolve(Constants.HEAD) == null) {
                 throw failure("推送目标有变化或当前分支还没有提交，请重新确认。");
             }
-            job.seal();
-            String ref = Constants.R_HEADS + branch;
-            for (PushResult result : git.push().setRemote("origin").setRefSpecs(new RefSpec(ref + ":" + ref))
+            job.check();
+            String ref = Constants.R_HEADS + target;
+            boolean accepted = false;
+            for (PushResult result : git.push().setRemote("origin").setRefSpecs(new RefSpec(Constants.R_HEADS + branch + ":" + ref))
+                    .setForce(false)
                     .setCredentialsProvider(auth)
                     .setTimeout(25).setProgressMonitor(job).setTransportConfigCallback(GitWorkspace::network).call()) {
                 for (RemoteRefUpdate item : result.getRemoteUpdates()) {
                     if (item.getStatus() != RemoteRefUpdate.Status.OK && item.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
-                        throw failure("远程拒绝推送：" + item.getStatus().name());
+                        throw pushFailure(item);
                     }
+                    accepted = true;
                 }
             }
-            if (options.optBoolean("upstream")) {
-                repo.getConfig().setString("branch", branch, "remote", "origin");
-                repo.getConfig().setString("branch", branch, "merge", ref);
-                repo.getConfig().save();
-            }
-            return status(git);
+            if (!accepted) throw failure("远程未确认推送结果。请 Fetch 后核对远程分支。");
+            if (options.optBoolean("upstream")) setUpstream(repo, branch, target);
+            return status(git).put("pushedRef", ref).put("pushedCommit", repo.resolve(Constants.HEAD).name());
         }
-        if ("pull".equals(job.operation)) clean(git);
-        git.fetch().setRemote("origin").setTimeout(25).setProgressMonitor(job)
+        boolean pull = "pull".equals(job.operation);
+        String branch = pull ? localBranch(repo) : "";
+        if (pull) clean(git);
+        String target = options.optString("target").trim();
+        if (!target.isEmpty()) target = branch(target);
+        if (pull && target.isEmpty()) {
+            String upstream = repo.getConfig().getString("branch", branch, "merge");
+            target = upstream != null && upstream.startsWith(Constants.R_HEADS) ?
+                    branch(upstream.substring(Constants.R_HEADS.length())) : branch;
+        }
+        FetchCommand fetch = git.fetch().setRemote("origin").setTimeout(25).setProgressMonitor(job)
                 .setCredentialsProvider(auth)
-                .setTransportConfigCallback(GitWorkspace::network).call();
-        if (!"pull".equals(job.operation)) { job.check(); return status(git); }
+                .setTransportConfigCallback(GitWorkspace::network);
+        if (!target.isEmpty()) fetch.setRefSpecs(new RefSpec("+" + Constants.R_HEADS + target + ":" + Constants.R_REMOTES + "origin/" + target));
+        FetchResult received = fetch.call();
+        job.check();
+        repo.getConfig().setLong("xinjian", null, "fetchedAt", System.currentTimeMillis());
+        repo.getConfig().setInt("xinjian", null, "fetchedRefs", received.getTrackingRefUpdates().size());
+        repo.getConfig().save();
+        if (!pull) return status(git);
         job.seal();
-        String branch = repo.getBranch();
-        BranchTrackingStatus upstream = BranchTrackingStatus.of(repo, branch);
-        String tracking = upstream == null ? Constants.R_REMOTES + "origin/" + branch : upstream.getRemoteTrackingBranch();
-        if (!tracking.startsWith(Constants.R_REMOTES + "origin/") || repo.exactRef(tracking) == null) {
-            throw failure("没有可快进的 origin 跟踪分支。");
+        String tracking = Constants.R_REMOTES + "origin/" + target;
+        if (received.getAdvertisedRef(Constants.R_HEADS + target) == null || repo.exactRef(tracking) == null) {
+            throw failure("未找到所选 origin 分支。");
         }
-        JSONObject merged = merge(git, tracking, true);
-        if (upstream == null && Arrays.asList("ALREADY_UP_TO_DATE", "FAST_FORWARD").contains(merged.optString("mergeResult"))) {
-            repo.getConfig().setString("branch", branch, "remote", "origin");
-            repo.getConfig().setString("branch", branch, "merge", Constants.R_HEADS + branch);
-            repo.getConfig().save();
+        JSONObject merged = merge(git, tracking, !options.optBoolean("mergeDiverged"));
+        if (repo.getConfig().getString("branch", branch, "merge") == null &&
+                Arrays.asList("ALREADY_UP_TO_DATE", "FAST_FORWARD").contains(merged.optString("mergeResult"))) {
+            setUpstream(repo, branch, target);
             return status(git).put("mergeResult", merged.optString("mergeResult"));
         }
         return merged;

@@ -26,7 +26,8 @@ VIEWS.projects = function (el, params) {
     projectShortcut('import', 'download', '导入 ZIP 工程', '保留原始目录') +
     projectShortcut('bundle', 'download', '导入已有 Git 工程', '标准 Git Bundle') +
     projectShortcut('clone', 'git-branch', '克隆远程仓库', 'HTTPS Git 仓库') +
-    projectShortcut('github', 'search', 'GitHub', '搜索公开仓库或登录') + '</div>' +
+    projectShortcut('github', 'search', 'GitHub', '公开仓库和已授权仓库') +
+    projectShortcut('backups', 'folder', '工程备份', '查看和恢复本机快照') + '</div>' +
     '<input type="file" hidden accept=".zip,application/zip,application/x-zip-compressed">' +
     '<p class="project-message" role="status" hidden></p>' +
     '<section class="project-section" data-project-recent hidden><h2>最近打开的工程</h2><div class="project-list"></div></section>' +
@@ -68,6 +69,43 @@ VIEWS.projects = function (el, params) {
   function open(item) {
     if (!disposed && item) Nav.go('ide', { id: item.id, name: item.name });
   }
+  async function showBackups() {
+    const panel = GitWorkspaceUI.dialog('工程备份');
+    const refreshBackups = async () => {
+      const records = (await Projects.request('backupList')).sort((a,b) => b.created - a.created);
+      if (panel.closed) return;
+      panel.body.innerHTML = '<p>在工程操作中创建备份。恢复会创建新工程。</p><div class="git-list">' +
+        (records.map(item => '<button data-git-action="inspect" data-backup="' + esc(item.id) + '"><b>' +
+          esc(item.name) + '</b><small>' + esc(new Date(item.created).toLocaleString() + ' · ' +
+            item.fileCount + ' 个文件' + (item.history ? ' · 含 Git 历史' : '')) + '</small></button>').join('') ||
+          '<p>暂无备份。</p>') + '</div>';
+    };
+    GitWorkspaceUI.actions(panel.body, async button => {
+      const id = button.dataset.backup;
+      const items = await Projects.request('backupList');
+      const info = items.find(item => item.id === id);
+      if (!info || panel.closed) return;
+      const action = await sheet('备份 ' + info.name, [
+        {label:'预览并恢复为新工程',value:'restore'}, {label:'删除备份',value:'delete',danger:true}
+      ]);
+      if (action === 'delete' && await confirmBox('删除「' + info.name + '」的备份？','删除备份')) {
+        await Projects.request('backupDelete', id);
+        return refreshBackups();
+      }
+      if (action !== 'restore') return;
+      const checked = await Projects.request('backupInspect', id);
+      if (!await confirmBox('备份校验通过。将恢复 ' + checked.fileCount + ' 个文件' +
+          (checked.history ? '和 Git 历史' : '') + '，已排除 ' + checked.omitted + ' 个凭据或缓存项。', '选择新工程名称')) return;
+      const name = await inputBox('恢复为新工程', checked.name + ' 恢复', '新工程名称');
+      if (!name) return;
+      const restored = await Projects.request('backupRestore', id, name);
+      panel.close();
+      await refresh();
+      open(restored);
+    });
+    try { await refreshBackups(); }
+    catch (error) { if (!panel.closed) panel.body.textContent = error.message; }
+  }
   input.addEventListener('input', render);
   filter.addEventListener('change', render);
   el.addEventListener('click', async function (event) {
@@ -79,10 +117,18 @@ VIEWS.projects = function (el, params) {
         var choice = await popover([
           {ico:'profile', label:project.favorite ? '取消收藏' : '收藏工程',value:'favorite'},
           {ico:'pencil', label:'重命名工程',value:'rename'}, {ico:'share', label:'导出 ZIP',value:'export'},
+          {ico:'folder',label:'创建本机备份',value:'backup'},
           {ico:'trash', label:'删除工程',value:'delete'}
         ], menu);
         if (!choice || disposed || !project) return;
-        if (choice === 'export') return await Projects.request('export', project.id);
+        if (choice === 'export' || choice === 'backup') {
+          const mode = await Projects.archiveMode(choice === 'export' ? '导出 ZIP' : '创建工程备份', project.git);
+          if (!mode || disposed) return;
+          if (choice === 'backup' && !await confirmBox('备份保存磁盘上的文件。请确认要备份的草稿已保存。', '创建备份')) return;
+          const result = await Projects.request(choice === 'export' ? 'export' : 'backupCreate', project.id, mode);
+          if (choice === 'backup') toast('备份已创建 · ' + result.fileCount + ' 个文件');
+          return;
+        }
         if (choice === 'favorite') {
           await Projects.request('favorite', project.id, '', String(!project.favorite));
           return await refresh();
@@ -92,6 +138,12 @@ VIEWS.projects = function (el, params) {
           if (!title || disposed) return;
           await Projects.request('renameProject', project.id, title);
         } else {
+          if (project.git) {
+            const git = await GitService.run('status', project.id);
+            if ((!git.clean || git.ahead > 0 || git.mode !== 'SAFE') &&
+                !await confirmBox('该仓库有未提交、更领先或合并中的修改。删除会同时移除本地 Git 历史。', '继续检查删除')) return;
+          }
+          if (!await confirmBox('从此设备移除「' + project.name + '」？', '继续')) return;
           if (!await confirmBox('永久删除工程「' + project.name + '」及其文件？', '删除') || disposed) return;
           await Projects.request('deleteProject', project.id);
           await IDEState.clearProject(project.id).catch(() => toast('工程已删除，浏览器草稿清理失败'));
@@ -106,6 +158,7 @@ VIEWS.projects = function (el, params) {
     if (busy) return;
     if (!Projects.available()) return Projects.label(new Error('请在 Android 应用中使用工程管理。'));
     try {
+      if (action === 'backups') return showBackups();
       if (action === 'import' || action === 'bundle') {
         importGit = action === 'bundle';
         if (importGit && !await GitService.available()) return toast('工程 Git 需要受支持的 Android 版本。');

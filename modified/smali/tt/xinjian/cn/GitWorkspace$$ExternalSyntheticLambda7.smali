@@ -3,38 +3,26 @@
 .source "D8$$SyntheticClass"
 
 # interfaces
-.implements Ljava/util/function/Predicate;
-
-
-# instance fields
-.field public final synthetic f$0:Ljava/lang/String;
+.implements Lorg/eclipse/jgit/api/TransportConfigCallback;
 
 
 # direct methods
-.method public synthetic constructor <init>(Ljava/lang/String;)V
+.method public synthetic constructor <init>()V
     .locals 0
 
     .line 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
-
-    iput-object p1, p0, Ltt/xinjian/cn/GitWorkspace$$ExternalSyntheticLambda7;->f$0:Ljava/lang/String;
 
     return-void
 .end method
 
 
 # virtual methods
-.method public final test(Ljava/lang/Object;)Z
-    .locals 1
+.method public final configure(Lorg/eclipse/jgit/transport/Transport;)V
+    .locals 0
 
     .line 0
-    iget-object v0, p0, Ltt/xinjian/cn/GitWorkspace$$ExternalSyntheticLambda7;->f$0:Ljava/lang/String;
+    invoke-static {p1}, Ltt/xinjian/cn/GitWorkspace;->lambda$restoreHistory$5(Lorg/eclipse/jgit/transport/Transport;)V
 
-    check-cast p1, Ltt/xinjian/cn/GitWorkspace$Job;
-
-    invoke-static {v0, p1}, Ltt/xinjian/cn/GitWorkspace;->lambda$locksProject$1(Ljava/lang/String;Ltt/xinjian/cn/GitWorkspace$Job;)Z
-
-    move-result p1
-
-    return p1
+    return-void
 .end method
