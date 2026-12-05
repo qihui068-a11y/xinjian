@@ -2,6 +2,7 @@ package tt.xinjian.cn;
 
 import android.app.Activity;
 import android.os.Build;
+import android.util.AtomicFile;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.FetchCommand;
 import org.eclipse.jgit.api.MergeCommand;
@@ -244,6 +245,7 @@ final class GitWorkspace {
                 case "show": return show(repo, options);
                 case "branches": return branches(repo);
                 case "conflict": return conflict(repo, path(options));
+                case "pushVerify": return verifyPush(git, job);
                 default: return mutate(git, options, job);
             }
         }
@@ -603,6 +605,8 @@ final class GitWorkspace {
         }
         return new JSONObject().put("initialized", true).put("branch", branch).put("clean", status.isClean())
                 .put("mode", repo.getRepositoryState().name()).put("remote", repo.getConfig().getString("remote", "origin", "url"))
+                .put("lastPush", readPush(repo))
+                .put("head", headName(repo))
                 .put("githubAuth", repo.getConfig().getBoolean("xinjian", null, "githubAuth", false))
                 .put("tracking", tracking == null ? "" : tracking.getRemoteTrackingBranch())
                 .put("upstream", repo.getConfig().getString("branch", branch, "merge"))
@@ -949,6 +953,69 @@ final class GitWorkspace {
         }
     }
 
+    private static String headName(Repository repo) throws IOException {
+        ObjectId head = repo.resolve(Constants.HEAD);
+        return head == null ? "" : head.name();
+    }
+
+    private static AtomicFile pushRecord(Repository repo) {
+        return new AtomicFile(new File(repo.getWorkTree().getParentFile(), "last-push.json"));
+    }
+
+    private static JSONObject readPush(Repository repo) throws Exception {
+        AtomicFile record = pushRecord(repo);
+        try (InputStream input = record.openRead();
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int size;
+            while ((size = input.read(buffer)) != -1) {
+                if (output.size() + size > 4096) throw failure("推送记录过大。");
+                output.write(buffer, 0, size);
+            }
+            return new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+        } catch (FileNotFoundException missing) {
+            return null;
+        }
+    }
+
+    private static void writePush(Repository repo, JSONObject value) throws IOException {
+        AtomicFile record = pushRecord(repo);
+        byte[] contents = value.toString().getBytes(StandardCharsets.UTF_8);
+        FileOutputStream stream = record.startWrite();
+        try {
+            stream.write(contents);
+            record.finishWrite(stream);
+        } catch (IOException error) {
+            record.failWrite(stream);
+            throw error;
+        }
+        if (!Arrays.equals(contents, record.readFully())) throw failure("无法确认推送记录已写入。");
+    }
+
+    private JSONObject verifyPush(Git git, Job job) throws Exception {
+        Repository repo = git.getRepository();
+        JSONObject receipt = readPush(repo);
+        if (receipt == null || "confirmed".equals(receipt.optString("state"))) return status(git);
+        String url = remoteUrl(receipt.getString("url"));
+        String target = branch(receipt.getString("target"));
+        boolean githubHost = "github.com".equalsIgnoreCase(new URI(url).getHost());
+        job.beginTask("核对远程分支", ProgressMonitor.UNKNOWN);
+        Map<String, Ref> refs = git.lsRemote().setRemote(url).setHeads(true).setTimeout(25)
+                .setCredentialsProvider(githubHost ? credentials(url, true) : null)
+                .setTransportConfigCallback(GitWorkspace::network).callAsMap();
+        job.check();
+        Ref advertised = refs.get(Constants.R_HEADS + target);
+        String remoteHead = advertised == null || advertised.getObjectId() == null ? "" : advertised.getObjectId().name();
+        boolean match = remoteHead.equals(receipt.getString("commit"));
+        if (match && receipt.optBoolean("upstream") &&
+                url.equals(repo.getConfig().getString("remote", "origin", "url"))) {
+            String local = branch(receipt.getString("branch"));
+            if (repo.exactRef(Constants.R_HEADS + local) != null) setUpstream(repo, local, target);
+        }
+        writePush(repo, receipt.put("state", match ? "confirmed" : "checked").put("remoteCommit", remoteHead));
+        return status(git);
+    }
+
     private JSONObject sync(Git git, JSONObject options, Job job) throws Exception {
         Repository repo = git.getRepository();
         String url = repo.getConfig().getString("remote", "origin", "url");
@@ -963,12 +1030,23 @@ final class GitWorkspace {
         if ("push".equals(job.operation)) {
             String branch = localBranch(repo);
             String target = branch(options.optString("target", branch));
+            String head = headName(repo);
             if (!url.equals(options.optString("url")) || !branch.equals(options.optString("branch")) ||
-                    !repo.getFullBranch().equals(Constants.R_HEADS + branch) || repo.resolve(Constants.HEAD) == null) {
-                throw failure("推送目标有变化或当前分支还没有提交，请重新确认。");
+                    head.isEmpty() || !head.equals(options.optString("head", head))) {
+                throw failure("推送目标或提交已变化，请重新确认。");
+            }
+            JSONObject previous = readPush(repo);
+            if (previous != null && ("pending".equals(previous.optString("state")) ||
+                    "checked".equals(previous.optString("state")) &&
+                    !previous.optString("attempt").equals(options.optString("verifiedAttempt")))) {
+                throw failure("请先核对上次推送的远程提交，再确认是否重新推送。");
             }
             job.check();
             String ref = Constants.R_HEADS + target;
+            JSONObject receipt = new JSONObject().put("attempt", UUID.randomUUID().toString())
+                    .put("state", "pending").put("url", url).put("branch", branch).put("target", target)
+                    .put("commit", head).put("upstream", options.optBoolean("upstream"));
+            writePush(repo, receipt);
             boolean accepted = false;
             for (PushResult result : git.push().setRemote("origin").setRefSpecs(new RefSpec(Constants.R_HEADS + branch + ":" + ref))
                     .setForce(false)
@@ -978,12 +1056,14 @@ final class GitWorkspace {
                     if (item.getStatus() != RemoteRefUpdate.Status.OK && item.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
                         throw pushFailure(item);
                     }
-                    accepted = true;
+                    accepted = accepted || ref.equals(item.getRemoteName()) &&
+                            item.getNewObjectId() != null && head.equals(item.getNewObjectId().name());
                 }
             }
-            if (!accepted) throw failure("远程未确认推送结果。请 Fetch 后核对远程分支。");
+            if (!accepted) throw failure("远程未确认推送结果。请核对远程分支。");
             if (options.optBoolean("upstream")) setUpstream(repo, branch, target);
-            return status(git).put("pushedRef", ref).put("pushedCommit", repo.resolve(Constants.HEAD).name());
+            writePush(repo, receipt.put("state", "confirmed").put("remoteCommit", head));
+            return status(git).put("pushedRef", ref).put("pushedCommit", head);
         }
         boolean pull = "pull".equals(job.operation);
         String branch = pull ? localBranch(repo) : "";

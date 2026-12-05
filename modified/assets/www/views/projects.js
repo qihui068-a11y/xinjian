@@ -39,6 +39,32 @@ VIEWS.projects = function (el, params) {
   var scroller = el.querySelector('.projects-content');
   var all = [], disposed = false, busy = false;
   var importGit = false;
+  let draftProjects = new Set(), statusGeneration = 0, statusQueue = Promise.resolve();
+  const gitStatus = new Map(), queued = new Set();
+  const visibleGit = typeof IntersectionObserver === 'function' && new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      visibleGit.unobserve(entry.target);
+      const id = entry.target.dataset.projectGit;
+      const generation = statusGeneration;
+      if (gitStatus.has(id) || queued.has(id)) continue;
+      queued.add(id);
+      statusQueue = statusQueue.then(async () => {
+        try {
+          if (disposed || generation !== statusGeneration || !await GitService.available()) return;
+          const result = await GitService.run('status', id);
+          if (disposed || generation !== statusGeneration) return;
+          const value = !result.clean ? '有未提交修改' : result.ahead ? '有待推送提交' : 'Git 工作区干净';
+          gitStatus.set(id, value);
+          for (const label of el.querySelectorAll('[data-project-git]')) {
+            if (label.dataset.projectGit === id) label.textContent = value;
+          }
+        } catch (_) {
+          if (!disposed && generation === statusGeneration) entry.target.textContent = '在源代码管理中核对状态';
+        } finally { if (generation === statusGeneration) queued.delete(id); }
+      });
+    }
+  }, {root:scroller});
 
   function rows(items) {
     return items.map(function (item) {
@@ -46,7 +72,10 @@ VIEWS.projects = function (el, params) {
         '<span><strong>' + esc(item.name) + (item.favorite ? ' ★' : '') + '</strong><small>' +
         esc([item.entry || '入口未设置', item.git ? item.branch || 'Git' : '', item.remoteConfigured ? '已关联远程' : '',
           item.modifiedAt ? new Date(item.modifiedAt).toLocaleDateString() : ''].filter(Boolean).join(' · ')) +
-        '</small></span>' + svg('chevron') + '</button><button type="button" class="icon-btn" data-project-menu="' +
+        '</small>' + (item.location ? '<small title="' + esc(item.location) + '">' + esc(item.location) + '</small>' : '') +
+        (draftProjects.has(item.id) ? '<small>有未保存草稿</small>' : '') +
+        (item.git ? '<small data-project-git="' + esc(item.id) + '">' + esc(gitStatus.get(item.id) || '查看 Git 状态中…') + '</small>' : '') +
+        '</span>' + svg('chevron') + '</button><button type="button" class="icon-btn" data-project-menu="' +
         esc(item.id) + '" aria-label="' + esc(item.name) + '的工程操作">' + svg('more') + '</button></div>';
     }).join('');
   }
@@ -60,6 +89,12 @@ VIEWS.projects = function (el, params) {
     recent.hidden = !!query || !!filter.value || !recentItems.length;
     recent.querySelector('.project-list').innerHTML = recent.hidden ? '' : rows(recentItems);
     list.innerHTML = rows(filtered) || '<p class="project-message">' + (query ? '没有匹配的工程' : '还没有工程') + '</p>';
+    if (visibleGit) {
+      visibleGit.disconnect();
+      for (const label of el.querySelectorAll('[data-project-git]')) {
+        if (!gitStatus.has(label.dataset.projectGit)) visibleGit.observe(label);
+      }
+    }
   }
   function working(text) {
     busy = !!text;
@@ -77,7 +112,8 @@ VIEWS.projects = function (el, params) {
       panel.body.innerHTML = '<p>在工程操作中创建备份。恢复会创建新工程。</p><div class="git-list">' +
         (records.map(item => '<button data-git-action="inspect" data-backup="' + esc(item.id) + '"><b>' +
           esc(item.name) + '</b><small>' + esc(new Date(item.created).toLocaleString() + ' · ' +
-            item.fileCount + ' 个文件' + (item.history ? ' · 含 Git 历史' : '')) + '</small></button>').join('') ||
+            item.fileCount + ' 个文件' + (item.history ? ' · 含 Git 历史' : '') +
+            (item.automatic ? ' · 自动' : '')) + '</small></button>').join('') ||
           '<p>暂无备份。</p>') + '</div>';
     };
     GitWorkspaceUI.actions(panel.body, async button => {
@@ -118,6 +154,8 @@ VIEWS.projects = function (el, params) {
           {ico:'profile', label:project.favorite ? '取消收藏' : '收藏工程',value:'favorite'},
           {ico:'pencil', label:'重命名工程',value:'rename'}, {ico:'share', label:'导出 ZIP',value:'export'},
           {ico:'folder',label:'创建本机备份',value:'backup'},
+          {ico:'folder',label:project.autoBackup ? '关闭自动备份' : '开启自动备份',value:'auto-backup'},
+          {ico:'copy',label:'复制工程路径',value:'copy-location'},
           {ico:'trash', label:'删除工程',value:'delete'}
         ], menu);
         if (!choice || disposed || !project) return;
@@ -129,6 +167,17 @@ VIEWS.projects = function (el, params) {
           if (choice === 'backup') toast('备份已创建 · ' + result.fileCount + ' 个文件');
           return;
         }
+        if (choice === 'copy-location') {
+          if (project.location) { await GitWorkspaceUI.copy(project.location); toast('已复制应用内工程路径'); }
+          return;
+        }
+        if (choice === 'auto-backup') {
+          if (!project.autoBackup && !await confirmBox(
+            '正常离开工程时自动保存磁盘源码快照，每个工程一天最多检查一次。备份保留在本机。',
+            '开启自动备份')) return;
+          await Projects.request('backupPolicy', project.id, '', String(!project.autoBackup));
+          return refresh();
+        }
         if (choice === 'favorite') {
           await Projects.request('favorite', project.id, '', String(!project.favorite));
           return await refresh();
@@ -138,6 +187,10 @@ VIEWS.projects = function (el, params) {
           if (!title || disposed) return;
           await Projects.request('renameProject', project.id, title);
         } else {
+          const drafts = await IDEState.projectsWithDrafts().catch(() => null);
+          if ((!drafts || drafts.has(project.id)) && !await confirmBox(drafts ?
+              '此工程还有未保存的草稿。删除工程时也会删除草稿。' :
+              '暂时无法检查此工程的草稿。删除工程时也会删除现有草稿。', '继续检查删除')) return;
           if (project.git) {
             const git = await GitService.run('status', project.id);
             if ((!git.clean || git.ahead > 0 || git.mode !== 'SAFE') &&
@@ -216,9 +269,16 @@ VIEWS.projects = function (el, params) {
     } catch (error) { Projects.label(error); }
     finally { working(''); }
   });
-  el.__cleanup = function () { disposed = true; params.scrollTop = scroller.scrollTop; };
-  function refresh() { return Projects.request('list').then(function (projects) {
+  el.__cleanup = function () {
+    disposed = true; params.scrollTop = scroller.scrollTop; if (visibleGit) visibleGit.disconnect();
+  };
+  function refresh() { return Promise.all([Projects.request('list'), IDEState.projectsWithDrafts().catch(() => new Set())])
+    .then(function ([projects, drafts]) {
     if (!disposed) {
+      ++statusGeneration;
+      gitStatus.clear();
+      queued.clear();
+      draftProjects = drafts;
       all = projects.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-CN', { numeric: true }); });
       render();
       scroller.scrollTop = params.scrollTop || 0;

@@ -83,3 +83,9 @@
 .pro-tree-more { margin: 8px; }
 .pro-batch { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 8px; }
 .pro-batch button { border: 1px solid var(--sep); background: var(--group); padding: 6px; border-radius: 8px; }
+
+.git-repository-list > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.git-repository-list > button > span {
+  grid-column: 1 / -1; color: var(--fg-2); font-size: 13px; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}

@@ -34,6 +34,7 @@ public final class ProjectFiles {
     private static final int MAX_ZIP = 32 * 1024 * 1024;
     private static final int MAX_CONTENT = 64 * 1024 * 1024;
     private static final int MAX_ENTRIES = 4096;
+    private static final long BACKUP_INTERVAL = 24L * 60 * 60 * 1000;
     private static final String ZIP_METADATA = ".xinjian-project.json";
     private static final String ZIP_HISTORY = ".xinjian-history.bundle";
     private static final java.util.regex.Pattern CREDENTIAL = java.util.regex.Pattern.compile(
@@ -110,7 +111,22 @@ public final class ProjectFiles {
         if ("export".equals(operation) || "backupCreate".equals(operation)) {
             if (git.busy(id)) throw new ProjectError("工程正在执行 Git 操作，请稍候。");
             boolean history = "history".equals(path);
-            return "export".equals(operation) ? export(files, info, history) : createBackup(files, info, history);
+            return "export".equals(operation) ? export(files, info, history) : createBackup(files, info, history, false);
+        }
+        if ("backupPolicy".equals(operation)) {
+            info.put("autoBackup", Boolean.parseBoolean(value));
+            save(project, info);
+            return info;
+        }
+        if ("backupAuto".equals(operation)) {
+            long now = System.currentTimeMillis();
+            long last = info.optLong("autoBackupChecked");
+            if (!info.optBoolean("autoBackup") || last > 0 && now >= last && now - last < BACKUP_INTERVAL ||
+                    git.busy(id)) return new JSONObject().put("created", false);
+            JSONObject backup = createBackup(files, info, false, true);
+            info.put("autoBackupChecked", now);
+            save(project, info);
+            return new JSONObject().put("created", backup != null);
         }
         if ("favorite".equals(operation)) {
             info.put("favorite", Boolean.parseBoolean(value));
@@ -139,11 +155,14 @@ public final class ProjectFiles {
             case "mkdir":
                 requireParent(file);
                 requireRoom(files, 1);
-                return file.mkdir() || fail("名称已存在。");
+                if (!file.mkdir()) return fail("名称已存在。");
+                markEdited(files);
+                return true;
             case "make":
                 requireParent(file);
                 requireRoom(files, 1);
                 if (!file.createNewFile()) throw new ProjectError("名称已存在。");
+                markEdited(files);
                 return true;
             case "read":
                 String contents = text(file, MAX_TEXT);
@@ -166,6 +185,7 @@ public final class ProjectFiles {
                     try (FileOutputStream out = new FileOutputStream(staging)) { out.write(asset); out.getFD().sync(); }
                     if (!staging.renameTo(file)) throw new IOException();
                 } finally { staging.delete(); }
+                markEdited(files);
                 return true;
             case "preview":
                 if (!file.isFile() || !ProjectPreview.isDocument(path)) throw new ProjectError("请选择工程中的 HTML 文件。");
@@ -191,13 +211,13 @@ public final class ProjectFiles {
                 save(project, info);
                 return true;
             case "delete":
-                return relocate(project, files, info, file, path, "", false);
             case "move":
-                if (value.isEmpty()) throw new ProjectError("请填写目标路径。");
-                return relocate(project, files, info, file, path, value, false);
             case "copy":
-                if (value.isEmpty()) throw new ProjectError("请填写目标路径。");
-                return relocate(project, files, info, file, path, value, true);
+                boolean removing = "delete".equals(operation);
+                if (!removing && value.isEmpty()) throw new ProjectError("请填写目标路径。");
+                boolean relocated = relocate(project, files, info, file, path, removing ? "" : value, "copy".equals(operation));
+                if (relocated) markEdited(files);
+                return relocated;
             default: throw new ProjectError("未知工程操作。");
         }
     }
@@ -211,7 +231,8 @@ public final class ProjectFiles {
                 File files = new File(candidate, "files");
                 File gitDirectory = new File(files, ".git");
                 boolean managed = gitDirectory.isDirectory() && direct(gitDirectory);
-                info.put("git", managed).put("modifiedAt", Math.max(files.lastModified(), candidate.lastModified()));
+                info.put("git", managed).put("modifiedAt", files.lastModified())
+                        .put("location", "projects-v1/" + candidate.getName() + "/files");
                 if (managed) {
                     try {
                         String head = text(new File(gitDirectory, "HEAD"), 1024).trim();
@@ -226,6 +247,10 @@ public final class ProjectFiles {
         return out;
     }
 
+    private static void markEdited(File files) {
+        files.setLastModified(System.currentTimeMillis());
+    }
+
     private static boolean write(File project, File file, String value) throws Exception {
         if (!file.isFile()) throw new ProjectError("文件已不存在。");
         byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
@@ -234,6 +259,7 @@ public final class ProjectFiles {
         try {
             try (FileOutputStream out = new FileOutputStream(pending)) { out.write(utf8); out.getFD().sync(); }
             if (!pending.renameTo(file)) throw new IOException();
+            markEdited(new File(project, "files"));
         } finally { pending.delete(); }
         return true;
     }
@@ -661,6 +687,12 @@ public final class ProjectFiles {
         return false;
     }
 
+    private static ZipEntry archiveEntry(String path) {
+        ZipEntry entry = new ZipEntry(path);
+        entry.setTime(0);
+        return entry;
+    }
+
     private JSONObject archive(File files, JSONObject info, File zip, boolean history) throws Exception {
         File bundle = null;
         try {
@@ -687,7 +719,7 @@ public final class ProjectFiles {
                             if (containsCredential(input)) { omitted++; continue; }
                         }
                     }
-                    out.putNextEntry(new ZipEntry(folder ? path + "/" : path));
+                    out.putNextEntry(archiveEntry(folder ? path + "/" : path));
                     if (!folder) {
                         try (InputStream input = new FileInputStream(item)) { total += transfer(input, out, MAX_CONTENT - total); }
                         saved++;
@@ -695,11 +727,11 @@ public final class ProjectFiles {
                     out.closeEntry();
                 }
                 if (bundle != null) {
-                    out.putNextEntry(new ZipEntry(ZIP_HISTORY));
+                    out.putNextEntry(archiveEntry(ZIP_HISTORY));
                     try (InputStream input = new FileInputStream(bundle)) { transfer(input, out, MAX_ZIP); }
                     out.closeEntry();
                 }
-                out.putNextEntry(new ZipEntry(ZIP_METADATA));
+                out.putNextEntry(archiveEntry(ZIP_METADATA));
                 out.write(manifest.toString().getBytes(StandardCharsets.UTF_8));
                 out.closeEntry();
                 out.finish();
@@ -738,7 +770,7 @@ public final class ProjectFiles {
         return result;
     }
 
-    private JSONObject createBackup(File files, JSONObject info, boolean history) throws Exception {
+    private JSONObject createBackup(File files, JSONObject info, boolean history, boolean automatic) throws Exception {
         directory(backups);
         JSONArray listed = backupList();
         if (listed.length() >= 16) throw new ProjectError("最多保留 16 份本机工程备份。");
@@ -750,7 +782,18 @@ public final class ProjectFiles {
             directory(stage);
             JSONObject record = archive(files, info, zip, history).put("id", id).put("source", info.getString("id"))
                     .put("name", info.getString("name")).put("created", System.currentTimeMillis())
-                    .put("size", zip.length()).put("digest", sha256(zip));
+                    .put("size", zip.length()).put("digest", sha256(zip)).put("automatic", automatic);
+            if (automatic) {
+                for (int i = 0; i < listed.length(); i++) {
+                    JSONObject existing = listed.getJSONObject(i);
+                    if (existing.optBoolean("automatic") &&
+                            existing.optString("source").equals(record.getString("source")) &&
+                            existing.optString("digest").equals(record.getString("digest"))) {
+                        try { inspectBackup(existing.getString("id")); return null; }
+                        catch (IOException | JSONException damaged) { /* Preserve the damaged copy and write a fresh snapshot. */ }
+                    }
+                }
+            }
             if (used + zip.length() > 128L << 20) throw new ProjectError("本机工程备份总量最多为 128 MiB。");
             save(stage, record);
             if (!stage.renameTo(new File(backups, id))) throw new ProjectError("无法发布工程备份。");

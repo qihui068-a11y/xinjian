@@ -34,6 +34,22 @@ var IDEState = (function () {
       tx.onabort = () => reject(tx.error);
     });
   }
+  async function projectsWithDrafts() {
+    const db = await openDrafts();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('files', 'readonly');
+      const request = tx.objectStore('files').openKeyCursor();
+      const ids = new Set();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (Array.isArray(cursor.key)) ids.add(cursor.key[0]);
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve(ids);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
   async function clearProject(id) {
     localStorage.removeItem(layoutKey(id));
     const db = await openDrafts();
@@ -184,7 +200,7 @@ var IDEState = (function () {
     return {files, open, preserve, save, saveAll, isDirty, drop, rename, stage};
   }
 
-  return {defaults, validPath, layout, preferences, project, clearProject,
+  return {defaults, validPath, layout, preferences, project, clearProject, projectsWithDrafts,
     saveLayout: (id, value) => saveJSON(layoutKey(id), value),
     savePreferences: value => saveJSON('xj:ide:settings', value)};
 })();

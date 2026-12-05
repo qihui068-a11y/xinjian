@@ -32,7 +32,7 @@
         }
     .end annotation
 
-    .line 396
+    .line 398
     iput-object p1, p0, Ltt/xinjian/cn/GitWorkspace$2;->val$host:Ljava/lang/String;
 
     iput-object p2, p0, Ltt/xinjian/cn/GitWorkspace$2;->val$delegate:Lorg/eclipse/jgit/transport/http/JDKHttpConnectionFactory;
@@ -52,7 +52,7 @@
         }
     .end annotation
 
-    .line 397
+    .line 399
     const/4 v0, 0x0
 
     invoke-virtual {p0, p1, v0}, Ltt/xinjian/cn/GitWorkspace$2;->create(Ljava/net/URL;Ljava/net/Proxy;)Lorg/eclipse/jgit/transport/http/HttpConnection;
@@ -70,7 +70,7 @@
         }
     .end annotation
 
-    .line 399
+    .line 401
     const-string v0, "https"
 
     invoke-virtual {p1}, Ljava/net/URL;->getProtocol()Ljava/lang/String;
@@ -95,7 +95,7 @@
 
     if-eqz v0, :cond_5
 
-    .line 400
+    .line 402
     invoke-virtual {p1}, Ljava/net/URL;->getUserInfo()Ljava/lang/String;
 
     move-result-object v0
@@ -118,7 +118,7 @@
 
     if-ne v0, v1, :cond_5
 
-    .line 403
+    .line 405
     :cond_0
     iget-object v0, p0, Ltt/xinjian/cn/GitWorkspace$2;->val$host:Ljava/lang/String;
 
@@ -137,7 +137,7 @@
 
     aget-object v4, v0, v3
 
-    .line 404
+    .line 406
     invoke-virtual {v4}, Ljava/net/InetAddress;->isAnyLocalAddress()Z
 
     move-result v5
@@ -156,7 +156,7 @@
 
     if-nez v5, :cond_2
 
-    .line 405
+    .line 407
     invoke-virtual {v4}, Ljava/net/InetAddress;->isSiteLocalAddress()Z
 
     move-result v5
@@ -169,7 +169,7 @@
 
     if-nez v5, :cond_2
 
-    .line 406
+    .line 408
     invoke-virtual {v4}, Ljava/net/InetAddress;->getAddress()[B
 
     move-result-object v5
@@ -192,13 +192,13 @@
 
     if-eq v4, v5, :cond_2
 
-    .line 403
+    .line 405
     :cond_1
     add-int/lit8 v3, v3, 0x1
 
     goto :goto_0
 
-    .line 407
+    .line 409
     :cond_2
     const-string p1, "\u8fdc\u7a0b\u4ed3\u5e93\u5730\u5740\u6307\u5411\u672c\u5730\u7f51\u7edc\u3002"
 
@@ -208,7 +208,7 @@
 
     throw p1
 
-    .line 410
+    .line 412
     :cond_3
     if-nez p2, :cond_4
 
@@ -230,7 +230,7 @@
     :goto_1
     return-object p1
 
-    .line 401
+    .line 403
     :cond_5
     const-string p1, "\u8fdc\u7a0b Git \u91cd\u5b9a\u5411\u5230\u672a\u7ecf\u6388\u6743\u7684\u5730\u5740\u3002"
 

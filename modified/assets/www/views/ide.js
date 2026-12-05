@@ -1036,6 +1036,10 @@ VIEWS.ide = function (el, params) {
         if (settings.autosave && model.isDirty(file)) await model.save(file, false).catch(failSave);
         if (model.isDirty(file)) await model.preserve(file);
       }
+      if (info?.autoBackup) {
+        try { await Projects.request('backupAuto', id); }
+        catch (error) { toast('自动备份未完成 · ' + error.message); }
+      }
       ++pendingRun;
       Nav.back();
       if (destination) Nav.go('ide', {id:destination.id,name:destination.name});
@@ -1243,13 +1247,19 @@ VIEWS.ide = function (el, params) {
   window.addEventListener('pagehide', checkpoint, {signal: updates.signal});
   window.addEventListener('resize', keyboard, {signal: updates.signal});
   el.addEventListener('keydown', event => {
-    if (!adapter || !host.contains(event.target) || event.isComposing || adapter.isComposing() ||
-        event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (event.isComposing || adapter?.isComposing() || event.altKey ||
+        !(event.ctrlKey || event.metaKey) || event.shiftKey) return;
     const key = event.key.toLowerCase();
-    if (!['s','h','f'].includes(key) || event.shiftKey) return;
+    if (key === 'p' && info && !busy && !applying) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) GitWorkspaceUI.quickOpen(info.nodes, tabs, openFile);
+      return;
+    }
+    if (!adapter || !host.contains(event.target) || !['s','h','f'].includes(key)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (key === 's') saveActive();
+    if (key === 's') saveActive().catch(reportError);
     else searchSource();
   }, {capture:true,signal:updates.signal});
   window.visualViewport?.addEventListener('resize', keyboard, {signal: updates.signal});

@@ -299,11 +299,20 @@ const GitWorkspaceUI = (() => {
         (context.active?.() ? write('当前文件与 HEAD','head') : '') + '</div>' +
         '<div class="git-actions">' + write('Fetch','fetch') + write('Pull','pull') + write('Push','push') + write('远程地址','remote') +
         (state.mode?.startsWith('MERGING') ? write('中止合并','abortMerge') : '') + '</div>' +
+        (state.lastPush ? '<div class="git-notice"><p>' + esc(pushSummary(state.lastPush)) + '</p>' +
+          (state.lastPush.state !== 'confirmed' ? write('核对远程提交','pushVerify') : '') + '</div>' : '') +
         (context.drafts?.() ? '<p class="git-notice">还有未保存草稿。以下状态以磁盘文件为准。</p>' : '') +
         (state.sensitive.length ? '<p class="git-notice">已跟踪的文件可能包含敏感数据：' + esc(state.sensitive.join('、')) +
           '。忽略规则不会将其移出版本历史。</p>' : '') +
         groups.map(section).join('') + (state.clean ? '<p class="git-notice">工作区干净。</p>' : '');
     };
+    function pushSummary(receipt) {
+      const label = receipt.target + ' · ' + receipt.commit.slice(0, 8);
+      if (receipt.state === 'confirmed') return '上次推送已确认 · ' + label;
+      if (receipt.state === 'checked') return '上次推送 · ' + label + '。当前远程 ' +
+        (receipt.remoteCommit ? '位于 ' + receipt.remoteCommit.slice(0, 8) : '没有该分支') + '。';
+      return '上次推送结果待确认 · ' + label + '。请先核对远程提交。';
+    }
     async function run(operation, options = {}, rewrites = false, long = false) {
       if (running) return;
       running = true;
@@ -317,7 +326,14 @@ const GitWorkspaceUI = (() => {
         else if (result.mergeResult) toast('合并状态：' + result.mergeResult);
         if (result.commit) toast('已提交 ' + result.commit.slice(0, 8));
         if (result.pushedCommit) toast('已推送 ' + result.pushedCommit.slice(0, 8) + ' 到 ' + result.pushedRef.slice(11));
+        if (operation === 'pushVerify' && result.lastPush) toast(pushSummary(result.lastPush));
         draw(result);
+      } catch (error) {
+        if (operation === 'push' && !layer.closed) {
+          const current = await GitService.run('status', id).catch(() => null);
+          if (current) draw(current);
+        }
+        throw error;
       } finally {
         context.after?.();
         running = false;
@@ -445,14 +461,20 @@ const GitWorkspaceUI = (() => {
         if (options?.url) return run(action, options);
         return;
       }
+      if (action === 'pushVerify') return run(action, {}, false, true);
       if (action === 'push') {
+        const prior = state.lastPush;
+        if (prior?.state === 'pending') return run('pushVerify', {}, false, true);
         if (!state.remote) return toast('请先设置 origin');
         const options = await fields('推送到 origin', [
           ['target','目标远程分支',state.upstream?.replace(/^refs\/heads\//,'') || state.branch],
           ['upstream','设为本地分支的上游',true,'checkbox']
         ], '核对推送');
-        if (options?.target && await confirmBox('推送到 ' + state.remote + ' · ' + options.target + '？', '推送')) {
-          return run(action, {...options,url:state.remote,branch:state.branch}, false, true);
+        const message = (prior?.state === 'checked' ? pushSummary(prior) + '\n' : '') +
+          '推送 ' + (state.head || '').slice(0, 8) + ' 到 ' + state.remote + ' · ' + (options?.target || '') + '？';
+        if (options?.target && await confirmBox(message, '推送')) {
+          return run(action, {...options,url:state.remote,branch:state.branch,head:state.head,
+            verifiedAttempt:prior?.state === 'checked' ? prior.attempt : ''}, false, true);
         }
         return;
       }
@@ -537,7 +559,7 @@ const GitWorkspaceUI = (() => {
       '<div class="git-github-tools" hidden><label>筛选已加载仓库<input type="search" aria-label="筛选已加载仓库"></label>' +
       '<label>排序<select aria-label="仓库排序"><option value="updated">最近更新</option><option value="name">名称</option></select></label>' +
       '<button class="git-button" type="button" data-git-action="refresh">刷新仓库</button></div>' +
-      '<p class="git-github-message" role="status"></p><div class="git-list"></div>' +
+      '<p class="git-github-message" role="status"></p><div class="git-list git-repository-list"></div>' +
       write('下一页','next','hidden');
     const list = panel.body.querySelector('.git-list'), status = panel.body.querySelector('[role=status]');
     const next = panel.body.querySelector('[data-git-action=next]');
@@ -560,7 +582,8 @@ const GitWorkspaceUI = (() => {
       rows.sort((a,b) => sort.value === 'name' ? a.path.localeCompare(b.path) : b.updated.localeCompare(a.updated));
       list.innerHTML = rows.map(repo => '<button data-git-action="details" data-path="' + esc(repo.path) + '" type="button"><b>' +
         esc(repo.path) + '</b><small>' + esc([repo.private ? '私有' : '公开', repo.branch,
-          repo.language,repo.updated.slice(0,10)].filter(Boolean).join(' · ')) + '</small></button>').join('');
+          repo.language,repo.updated.slice(0,10)].filter(Boolean).join(' · ')) + '</small>' +
+        (repo.description ? '<span>' + esc(repo.description) + '</span>' : '') + '</button>').join('');
       if (needle && !rows.length && repos.size) list.innerHTML = '<p>当前已加载仓库中没有匹配项。</p>';
     }
     async function load(kindToLoad, reset) {
@@ -581,6 +604,35 @@ const GitWorkspaceUI = (() => {
         if (!panel.closed) status.textContent = error.message;
       } finally { working = next.disabled = false; }
     }
+    let pull;
+    panel.body.addEventListener('touchstart', event => {
+      const touch = event.touches[0];
+      pull = kind === 'githubRepositories' && !working && panel.body.scrollTop <= 0 &&
+        event.touches.length === 1 && !event.target.closest('input,select,textarea') ?
+        {x:touch.clientX, y:touch.clientY} : null;
+    }, {passive:true});
+    panel.body.addEventListener('touchmove', event => {
+      if (!pull) return;
+      const touch = event.touches[0];
+      const distance = touch.clientY - pull.y;
+      if (event.touches.length !== 1 || panel.body.scrollTop > 0 || distance < -8 ||
+          Math.abs(touch.clientX - pull.x) > Math.max(12, distance)) pull = null;
+      else if (distance >= 12 && event.cancelable) {
+        event.preventDefault();
+        pull.ready = distance >= 85;
+        status.textContent = pull.ready ? '松手刷新仓库' : '下拉刷新仓库';
+      }
+    }, {passive:false});
+    function endPull(refresh) {
+      if (!pull) return;
+      const ready = pull.ready;
+      const changed = /^下拉刷新|^松手刷新/.test(status.textContent);
+      pull = null;
+      if (refresh && ready) load(kind, true);
+      else if (changed && !working) status.textContent = authorized;
+    }
+    panel.body.addEventListener('touchend', () => endPull(true), {passive:true});
+    panel.body.addEventListener('touchcancel', () => endPull(false), {passive:true});
     async function login() {
       const options = await fields('GitHub 授权', [['clientId','GitHub App 的公开 Client ID',account?.clientId || '']], '获取授权码');
       if (!options || panel.closed) return;
@@ -595,14 +647,23 @@ const GitWorkspaceUI = (() => {
         write('取消授权','cancel') + '</div><p role="status">等待授权</p>';
       const flowStatus = device.body.querySelector('[role=status]');
       let completed = false;
+      let expires = performance.now() + session.remaining;
+      let message = '等待在 GitHub 确认授权。';
+      const countdown = () => {
+        flowStatus.textContent = message + ' 剩余约 ' +
+          Math.max(0, Math.ceil((expires - performance.now()) / 1000)) + ' 秒。';
+      };
+      countdown();
+      const ticker = setInterval(countdown, 1000);
       status.textContent = '';
       device.onClose(() => {
+        clearInterval(ticker);
         if (!completed) Projects.request('githubCancelFlow', session.flow).catch(() => {});
       });
       actions(device.body, async button => {
         if (button.dataset.gitAction === 'browser') return Projects.request('githubOpenUrl','',session.url);
         if (button.dataset.gitAction === 'cancel') {
-          status.textContent = '已取消授权。';
+          if (!completed) status.textContent = '已取消授权。';
           return device.close();
         }
         await copy(session.code);
@@ -615,15 +676,38 @@ const GitWorkspaceUI = (() => {
         try {
           const result = await hubTask('githubPoll', {flow:session.flow});
           if (device.closed) return;
-          flowStatus.textContent = result.message + (result.pending ? ' 剩余约 ' + Math.ceil(result.remaining/1000) + ' 秒。' : '');
-          if (result.pending) { delay = result.interval; continue; }
-          if (result.state !== 'authorized') return;
+          if (result.pending) {
+            expires = performance.now() + result.remaining;
+            message = result.message;
+            countdown();
+            delay = result.interval;
+            continue;
+          }
           completed = true;
+          if (result.state !== 'authorized') {
+            clearInterval(ticker);
+            flowStatus.textContent = result.message;
+            device.body.querySelector('[data-git-action=browser]').hidden = true;
+            device.body.querySelector('[data-git-action=copy]').hidden = true;
+            device.body.querySelector('[data-git-action=cancel]').textContent = '关闭';
+            status.textContent = result.message;
+            return;
+          }
           device.close();
           status.textContent = result.message;
           if (result.account) return drawAccount(result.account);
           return refreshAccount();
-        } catch (error) { flowStatus.textContent = error.message; return; }
+        } catch (error) {
+          message = error.message;
+          countdown();
+          delay = Math.min(10000, Math.max(1000, expires - performance.now()));
+          if (performance.now() >= expires) {
+            clearInterval(ticker);
+            flowStatus.textContent = '授权码已过期，请重新获取。';
+            Projects.request('githubCancelFlow', session.flow).catch(() => {});
+            return;
+          }
+        }
       }
     }
     async function myRepositories() {
@@ -656,11 +740,12 @@ const GitWorkspaceUI = (() => {
         esc([repo.private ? '私有' : '公开', '默认分支 ' + repo.branch, '更新 ' + repo.updated.slice(0,10),
           repo.language].filter(Boolean).join(' · ')) +
         '</p><div class="git-actions">' + write('克隆','clone') + write('查看 README','readme') +
-        write('在浏览器打开','open') + '</div><pre class="git-readme" hidden></pre>';
+        write('复制克隆地址','copyUrl') + write('在浏览器打开','open') + '</div><pre class="git-readme" hidden></pre>';
       const url = 'https://github.com/' + repo.path;
       actions(layer.body, async button => {
         const action = button.dataset.gitAction;
         if (action === 'open') return Projects.request('githubOpenUrl','',url);
+        if (action === 'copyUrl') { await copy(url + '.git'); return toast('已复制克隆地址'); }
         if (action === 'clone') {
           const created = await clone({url:url + '.git', name:repo.name, private:repo.private});
           if (created) { layer.close(); panel.close(); openProject?.(created); }
@@ -694,8 +779,10 @@ const GitWorkspaceUI = (() => {
       if (action === 'details') return detail(repos.get(button.dataset.path));
       if (action === 'manage') return Projects.request('githubOpenUrl','','https://github.com/settings/apps/authorizations');
       if (action === 'logout' && await confirmBox('清除本机保存的 GitHub 授权？','退出登录')) {
+        if (working) return toast('仓库读取完成后可退出登录');
         await hubTask('githubLogout');
-        page = 0; repos.clear(); list.replaceChildren(); next.hidden = true;
+        page = 0; kind = 'githubSearch'; installation = ''; authorized = '';
+        repos.clear(); list.replaceChildren(); next.hidden = true;
         tools.hidden = true;
         await drawAccount({signedIn:false,clientId:account?.clientId});
       }

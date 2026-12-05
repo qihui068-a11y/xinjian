@@ -22,7 +22,7 @@
 .method static constructor <clinit>()V
     .locals 3
 
-    .line 944
+    .line 948
     invoke-static {}, Lorg/eclipse/jgit/transport/RemoteRefUpdate$Status;->values()[Lorg/eclipse/jgit/transport/RemoteRefUpdate$Status;
 
     move-result-object v0

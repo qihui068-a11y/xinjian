@@ -35,6 +35,11 @@ async function main() {
     const second=await seed(c,'Continuity Second '+stamp,'main.js',{'main.js':'second\n'});
     projectIds.push(second.id);
     await openProject(c,first);
+    await chord('p');
+    await c.until('!!document.querySelector("[aria-label=\\"快速打开文件\\"]")');
+    await c.evalJS('document.querySelector(".git-close").click()');
+    pass('ctrl-p-opens-project-palette');
+
     await changeEditor(c,'saved by shortcut\n');
     await chord('s');
     await c.until('Projects.request("read",'+js(first.id)+',"main.js").then(text=>text==="saved by shortcut\\n")');

@@ -37,8 +37,8 @@ async function setup(c, large, light) {
   return project;
 }
 
-async function testIME(c, light) {
-  const fieldSelector = light ? '.pro-light-editor textarea' : '.cm-content';
+async function testIME(c, light, plain = false) {
+  const fieldSelector = plain ? '#ide-ime-plain-control' : light ? '.pro-light-editor textarea' : '.cm-content';
   const field = 'document.querySelector(' + js(fieldSelector) + ')';
   const source = light ? field + '.value' : body;
   const composing = light ? 'window.ideNativeComposing' : cm + '.composing';
@@ -107,7 +107,7 @@ async function testIME(c, light) {
     report.push(record);
     const {trace,...summary}=record;
     console.log('IME',JSON.stringify(summary));
-    device.save(light ? 'android-ide-ime-light.json' : 'android-ide-ime.json',report);
+    device.save(plain ? 'android-webview-plain-ime.json' : light ? 'android-ide-ime-light.json' : 'android-ide-ime.json',report);
   }
 }
 
@@ -274,8 +274,9 @@ async function testHandles(c) {
 
 async function main() {
   const mode=process.env.XJ_IDE_INPUT_MODE;
-  const runIME=!mode || mode==='ime' || mode==='ime-light';
-  const light=mode==='light-pss' || mode==='ime-light';
+  const plain=mode==='ime-plain';
+  const runIME=!mode || mode==='ime' || mode==='ime-light' || plain;
+  const light=mode==='light-pss' || mode==='ime-light' || plain;
   const runMemory=!mode || mode==='pss' || mode==='light-pss' || mode==='load-only';
   const runClipboard=!mode || mode==='clipboard';
   const runHandles=!mode || mode==='handles';
@@ -288,7 +289,14 @@ async function main() {
     const startup=device.memoryPss();
     await setup(c,runMemory,light);
     if (runIME) {
-      try { await testIME(c,light); }
+      if (plain) await c.evalJS(`(() => {
+        const control = document.createElement('textarea');
+        control.id = 'ide-ime-plain-control';
+        control.setAttribute('aria-label', 'Plain WebView textarea control');
+        control.style.cssText = 'position:fixed;z-index:10000;inset:90px 10px auto;height:180px;font-size:18px';
+        document.body.append(control);
+      })()`);
+      try { await testIME(c,light,plain); }
       catch (error) { console.error(error);device.screenshot('android-ide-ime-failure.png');process.exitCode=1; }
     }
     if (runClipboard) {

@@ -57,6 +57,18 @@ async function main() {
       }
       pass('verified-' + mode + '-restore');
     }
+    assert.deepEqual(await request('backupAuto',source.id),{created:false});
+    assert.equal((await request('backupPolicy',source.id,'','true')).autoBackup,true);
+    assert.deepEqual(await request('backupAuto',source.id),{created:true});
+    const automatic = (await request('backupList')).find(item => item.source===source.id && item.automatic);
+    assert.ok(automatic);
+    archives.push(automatic.id);
+    assert.equal((await request('backupInspect',automatic.id)).history,false);
+    assert.deepEqual(await request('backupAuto',source.id),{created:false});
+    assert.equal((await request('backupPolicy',source.id,'','false')).autoBackup,false);
+    assert.equal((await request('list')).find(item => item.id===source.id).location,
+      'projects-v1/' + source.id + '/files');
+    pass('opt-in-source-backup-rate-limit-and-project-location');
     assert.equal(await request('read',source.id,'main.js'),changed);
     assert.equal(await request('read',source.id,'.env'),'EXAMPLE=not-for-export');
     await assert.rejects(request('backupRestore','../invalid','Invalid'),/不存在/);

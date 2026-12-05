@@ -1,6 +1,13 @@
 # 信笺工程 Git 开发进度
 
-## 0.9.9 · 当前开发
+## 0.9.10 · 当前开发
+
+- 独立分支 `codex/0.9.10-ide-completion`，基线为正式 `v0.9.9` / `8332b521f20263b6af9ed67ad6b16f2866c3c1a0`。继续使用 JGit 7.8.1 和现有原生 GitHub 授权层。
+- 推送开始前将远端地址、分支及提交 SHA 原子记录在应用私有工程目录。中断后核对实际远端引用，结果不符需要确认才能继续推送。备份和 ZIP 保持排除该推送记录。
+- GitHub 仓库面板增加下拉刷新、复制克隆地址、简介和授权倒计时。已创建专用公开、私有测试仓库并准备合成文件和分支；GitHub App 安装仅限两座测试仓库。真机授权、读写、非快进拒绝和重启核对已通过，远端 SHA 由 GitHub API 独立确认。
+- 0.9.10 独立包初次构建成功。现有 Web 回归 82/82，GitHub 模拟回归通过。最终证据见 [0.9.10 验收](tests/reports/0.9.10-final.md)。
+
+## 0.9.9 · 已发布
 
 - 独立分支 codex/0.9.9-github-collaboration 从远端正式 v0.9.8 / 8240111 开始开发。
 - 延续 JGit 7.8.1 和既有 Android 适配。对照 GitHub 官方 Device Flow、刷新令牌和安装范围仓库接口。对照 CodeMirror Merge 的展示接口、使用 Ace 的 Acode 以及使用 libgit2 的 PuppyGit。Git 合并继续交给 JGit，保留现有单栏三方内容视图。未引入 libgit2、isomorphic-git 或新增依赖。
