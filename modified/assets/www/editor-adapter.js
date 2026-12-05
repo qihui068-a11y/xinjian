@@ -299,6 +299,8 @@ var EditorAdapter = (function () {
         paint();
       },
       isComposing: () => composing,
+      canUndo: () => !readonly && !composing && undo.length > 0,
+      canRedo: () => !readonly && !composing && redo.length > 0,
       undo: () => operation(undo, redo, true), redo: () => operation(redo, undo, false),
       snapshot: () => ({text: input.value, selection: selection(), scroll: {top: input.scrollTop, left: input.scrollLeft}, undo, redo}),
       destroy: () => { cancelAnimationFrame(frame); pane.remove(); }

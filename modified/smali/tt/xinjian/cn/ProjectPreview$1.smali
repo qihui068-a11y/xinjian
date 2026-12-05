@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 103
+    .line 121
     iput-object p1, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
 
     invoke-direct {p0}, Landroid/webkit/WebChromeClient;-><init>()V
@@ -43,7 +43,7 @@
 .method public onConsoleMessage(Landroid/webkit/ConsoleMessage;)Z
     .locals 5
 
-    .line 105
+    .line 123
     const/4 v0, 0x3
 
     const-string v1, "XinJianPreview"
@@ -60,7 +60,7 @@
 
     return p1
 
-    .line 106
+    .line 124
     :cond_0
     iget-object v0, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
 
@@ -74,12 +74,12 @@
 
     if-lez v0, :cond_2
 
-    .line 107
+    .line 125
     invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->sourceId()Ljava/lang/String;
 
     move-result-object v0
 
-    .line 108
+    .line 126
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -116,7 +116,7 @@
 
     iget-object v4, p0, Ltt/xinjian/cn/ProjectPreview$1;->this$0:Ltt/xinjian/cn/ProjectPreview;
 
-    .line 109
+    .line 127
     if-nez v0, :cond_1
 
     sget-object v0, Landroid/net/Uri;->EMPTY:Landroid/net/Uri;
@@ -155,7 +155,7 @@
 
     move-result-object v0
 
-    .line 110
+    .line 128
     invoke-virtual {p1}, Landroid/webkit/ConsoleMessage;->message()Ljava/lang/String;
 
     move-result-object p1
@@ -172,10 +172,10 @@
 
     move-result-object p1
 
-    .line 108
+    .line 126
     invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 112
+    .line 130
     :cond_2
     const/4 p1, 0x1
 

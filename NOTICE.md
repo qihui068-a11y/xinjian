@@ -5,7 +5,9 @@
 
 许可证正文所在位置，路径相对于 `modified/assets/www/`。
 
-0.9.10 延用工程归档与 GitHub 协作使用的 JGit，以及原有 CodeMirror 6 版本和许可证。scrcpy 5.0.1 仅用于本机验收，未分发于应用和源码附件。GitHub Device Flow 和 REST 通过官方接口访问，本版无新增依赖包。
+0.9.11 沿用 JGit 和 CodeMirror 6 的锁定版本及随附许可证。本版使用既有 CodeMirror 编辑历史命令及 Android WebView 原生接口，无新增依赖包。scrcpy 5.0.1 仅用于本机验收。
+
+0.9.10 沿用工程归档与 GitHub 协作使用的 JGit，以及原有 CodeMirror 6 版本和许可证。scrcpy 5.0.1 仅用于本机验收，未分发于应用和源码附件。GitHub Device Flow 和 REST 通过官方接口访问，本版无新增依赖包。
 
 | 组件 | 用途 | 许可证 | 正文位置 |
 | --- | --- | --- | --- |

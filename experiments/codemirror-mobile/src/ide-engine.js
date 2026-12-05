@@ -1,7 +1,7 @@
 import { Compartment, EditorSelection, EditorState, Prec, RangeSet, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, ViewPlugin, gutter, highlightActiveLine, keymap } from '@codemirror/view';
 import { copyLineDown, defaultKeymap, deleteLine, history, historyKeymap, indentLess, indentMore,
-  indentWithTab, insertNewline, moveLineDown, moveLineUp, redo, toggleComment, undo } from '@codemirror/commands';
+  indentWithTab, insertNewline, moveLineDown, moveLineUp, redo, redoDepth, toggleComment, undo, undoDepth } from '@codemirror/commands';
 import { bracketMatching, foldAll, foldGutter, foldKeymap, HighlightStyle, indentUnit,
   syntaxHighlighting, toggleFold, unfoldAll } from '@codemirror/language';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete';
@@ -258,7 +258,10 @@ function mount(host, file, notify, settings) {
     setReadOnly: value => view.dispatch({effects: readOnly.reconfigure([EditorState.readOnly.of(value), EditorView.editable.of(!value)])}),
     isComposing: () => view.composing,
     reveal: offset => { setSelection(offset, offset); view.dispatch({effects: EditorView.scrollIntoView(offset, {y: 'center'})}); },
-    undo: () => !view.composing && undo(view), redo: () => !view.composing && redo(view),
+    canUndo: () => !view.composing && !view.state.readOnly && undoDepth(view.state) > 0,
+    canRedo: () => !view.composing && !view.state.readOnly && redoDepth(view.state) > 0,
+    undo: () => !view.state.readOnly && !view.composing && undo(view),
+    redo: () => !view.state.readOnly && !view.composing && redo(view),
     snapshot: () => ({text: view.state.doc.toString(), cmState: {state: view.state, slots},
       selection: {anchor: view.state.selection.main.anchor, head: view.state.selection.main.head},
       scroll: {left: scroller.scrollLeft, top: scroller.scrollTop}}),

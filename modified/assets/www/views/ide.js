@@ -15,7 +15,7 @@ VIEWS.ide = function (el, params) {
   const updates = new AbortController();
   let active, adapter, info, dead = false, ticket = 0, busy = false, runIssue, pendingRun = 0;
   let diagnosticEntry, diagnosticEpochs = new Map();
-  let applying = false;
+  let applying = false, finishForm = null;
   let gitReady = false, gitState, gitMarkers = new Map(), gitFolders = new Set(), gitRefreshTimer, gitRunning = false;
   let gitLineTimer, gitLineTicket = 0;
   let treeLimit = 160, selecting = false;
@@ -27,6 +27,8 @@ VIEWS.ide = function (el, params) {
   el.innerHTML = '<header class="pro-top">' +
     icon('back', 'back', '返回工程管理') + icon('tree', 'folder', '资源管理器') +
     '<div class="pro-title"><strong></strong><small></small></div>' +
+    '<button class="icon-btn pro-undo is-unavailable" type="button" data-ide="undo" data-keep-focus ' +
+    'aria-label="撤销，长按显示撤销与重做" aria-haspopup="menu" disabled>' + svg('undo') + '</button>' +
     icon('run', 'play', '运行') + '<button data-ide="stop" class="icon-btn" disabled aria-label="停止运行">' +
     svg('stop') + '<span class="sr-only">停止</span></button>' +
     icon('more', 'more', '工程操作') + '</header>' +
@@ -60,7 +62,10 @@ VIEWS.ide = function (el, params) {
   const host = get('.pro-editor'), empty = get('.pro-empty'), tabbar = get('.pro-tabs');
   const fontSize = value => Math.max(10, Math.min(36, Math.round(value * 10) / 10));
   const explorer = get('.pro-explorer'), files = get('.pro-files');
-  const panel = get('.pro-panel-content'), run = get('.pro-run');
+  const panel = get('.pro-panel-content'), run = get('.pro-run'), bottom = get('.pro-bottom');
+  const resize = get('.pro-resize'), togglePanel = get('[data-ide=collapse]'), undoButton = get('[data-ide=undo]');
+  const imeOpen = () => document.documentElement.classList.contains('editor-ime-visible');
+  let resizeGesture = null, panelScroll = null;
   const model = IDEState.project(id, refresh);
   const runner = CodeRunner.attach(run, function (visible) {
     if (visible) showPanel(runTab === 'output' ? 'output' : 'terminal');
@@ -220,8 +225,26 @@ VIEWS.ide = function (el, params) {
     return active;
   }
 
+  function refreshHistory() {
+    const canUndo = !applying && adapter?.canUndo();
+    const canRedo = !applying && adapter?.canRedo();
+    undoButton.disabled = !canUndo && !canRedo;
+    undoButton.classList.toggle('is-unavailable', !canUndo);
+  }
+  async function historyMenu(button) {
+    const source = adapter;
+    if (!source || applying || finishForm || source.isComposing()) return;
+    const options = [{label:'撤销', value:'undo'}, {label:'重做', value:'redo'}]
+      .filter(item => item.value === 'undo' ? source.canUndo() : source.canRedo());
+    if (!options.length) return;
+    const choice = await popover(options, button);
+    if (choice && adapter === source && !applying && !finishForm) source[choice]();
+    refreshHistory();
+  }
+
   function refresh(file) {
     if (dead) return;
+    refreshHistory();
     const dirty = file && model.isDirty(file);
     if (file) for (const node of [tabRows.get(file.path), fileRows.get(file.path)]) {
       if (node) node.classList.toggle('is-dirty', dirty);
@@ -283,8 +306,9 @@ VIEWS.ide = function (el, params) {
       const file = model.files.get(path);
       return '<div class="pro-tab' + (file === active ? ' active' : '') + '">' +
         '<button type="button" role="tab" aria-selected="' + (file === active) + '" class="' +
-        (file && model.isDirty(file) ? 'is-dirty' : '') + '" data-tab-open="' + esc(path) + '" title="' + esc(path) + '">' +
-        fileIcon(name) + '<span>' + esc(name) + '</span>' + gitMark(path, false) + '</button>' +
+        (file && model.isDirty(file) ? 'is-dirty' : '') + '" data-tab-open="' + esc(path) + '" title="' + esc(path) +
+        '" aria-label="' + esc(path) + '">' +
+        fileIcon(name) + '<span>' + esc(file === active ? path : name) + '</span>' + gitMark(path, false) + '</button>' +
         '<button type="button" data-tab-close="' + esc(path) + '" aria-label="关闭 ' + esc(name) + '">×</button></div>';
     }).join('');
     tabRows.clear();
@@ -378,10 +402,11 @@ VIEWS.ide = function (el, params) {
     keyboard();
   }
   function keyboard() {
-    const viewport = window.visualViewport;
-    const open = viewport && window.innerHeight - viewport.height > 100;
-    const native = document.documentElement.classList.contains('editor-ime-visible');
-    get('.pro-symbols').hidden = !active || !settings.symbols || !host.contains(document.activeElement) || (!open && !native);
+    const open = imeOpen();
+    get('.pro-status').hidden = open;
+    resize.hidden = open;
+    if (open) finishResize(true);
+    get('.pro-symbols').hidden = !open || !active || !settings.symbols || !host.contains(document.activeElement);
   }
   async function openFile(path, remount) {
     if (!path || dead || applying) return false;
@@ -610,6 +635,9 @@ VIEWS.ide = function (el, params) {
   }
 
   function updatePanel() {
+    bottom.classList.toggle('is-open', !panel.hidden);
+    togglePanel.setAttribute('aria-expanded', String(!panel.hidden));
+    togglePanel.setAttribute('aria-label', panel.hidden ? '展开运行面板' : '收起运行面板');
     for (const button of el.querySelectorAll('[data-panel]')) button.setAttribute('aria-selected', !panel.hidden && button.dataset.panel === runTab);
     run.classList.toggle('pro-run-inactive', runTab !== 'terminal' && runTab !== 'output');
     run.classList.toggle('pro-artifacts-only', runTab === 'output');
@@ -617,10 +645,20 @@ VIEWS.ide = function (el, params) {
     get('.pro-fuo').hidden = runTab !== 'fuo';
     get('.pro-run-empty').hidden = !(run.hidden && (runTab === 'terminal' || runTab === 'output'));
   }
+  function setPanelOpen(open) {
+    if (open === !panel.hidden) return updatePanel();
+    const body = get('.run-body');
+    if (!open) panelScroll = {tab:runTab, panel:panel.scrollTop, terminal:body.scrollTop};
+    panel.hidden = !open;
+    updatePanel();
+    if (open && panelScroll) {
+      body.scrollTop = panelScroll.terminal;
+      if (runTab === panelScroll.tab) panel.scrollTop = panelScroll.panel;
+    }
+  }
   function showPanel(tab) {
     runTab = tab;
-    panel.hidden = false;
-    updatePanel();
+    setPanelOpen(true);
   }
   function renderIssue() {
     const area = get('.pro-issues');
@@ -718,6 +756,8 @@ VIEWS.ide = function (el, params) {
     if (job.kind === 'preview') {
       await model.saveAll();
       if (!selection()) return;
+      if (adapter?.isComposing()) throw new Error('请先完成输入，再重新运行预览');
+      capture(false);
       if ([...model.files.values()].some(model.isDirty)) throw new Error('预览前请保存最新内容');
       await Projects.request('preview', id, entry);
     } else if (job.kind !== 'single') {
@@ -746,24 +786,90 @@ VIEWS.ide = function (el, params) {
     return item;
   }
   async function form(title, make) {
-    const form = document.createElement('form');
+    if (finishForm || busy || applying) return null;
+    if (adapter?.isComposing()) { toast('请先完成输入法选词'); return null; }
+    const editor = adapter;
+    const position = capture(false);
+    const selection = position?.selection, scroll = position?.scroll;
+    const focused = document.activeElement;
+    editor?.blur();
+    if (focused instanceof HTMLElement) focused.blur();
+    clearHold();
+    finishResize(true);
+
+    const mask = document.createElement('div');
+    mask.className = 'pro-form-mask';
     const wrapper = document.createElement('section');
     wrapper.className = 'pro-form';
+    wrapper.tabIndex = -1;
+    wrapper.setAttribute('role', 'dialog');
+    wrapper.setAttribute('aria-modal', 'true');
+    wrapper.setAttribute('aria-label', title);
     const heading = document.createElement('h2');
     heading.textContent = title;
+    const form = document.createElement('form');
     form.className = 'pro-form-fields';
-    wrapper.append(heading, form);
-    make(form);
+    const contents = document.createElement('div');
+    contents.className = 'pro-form-scroll';
+    make(contents, form);
     const actions = document.createElement('div');
     actions.className = 'pro-form-actions';
     actions.innerHTML = '<button type="button">取消</button><button type="submit">应用</button>';
-    form.append(actions);
-    el.append(wrapper);
-    return new Promise(function (resolve) {
-      const layer = Back.open(() => finish(null));
-      function finish(value) { Back.done(layer); wrapper.remove(); resolve(value); }
-      actions.firstElementChild.onclick = () => finish(null);
-      form.onsubmit = event => { event.preventDefault(); finish(new FormData(form)); };
+    form.append(contents, actions);
+    wrapper.append(heading, form);
+    mask.append(wrapper);
+    const background = Array.from(el.children).filter(node => !node.hasAttribute('inert'));
+    for (const node of background) node.setAttribute('inert', '');
+    el.append(mask);
+
+    return new Promise(resolve => {
+      const layer = Back.open(() => close(null));
+      const modalEvents = new AbortController();
+      const options = {capture:true, signal:modalEvents.signal};
+      function close(value) {
+        if (finishForm !== close) return;
+        finishForm = null;
+        Back.done(layer);
+        modalEvents.abort();
+        mask.remove();
+        for (const node of background) node.removeAttribute('inert');
+        if (!dead && editor && editor === adapter && position === active) {
+          if (selection) editor.setSelection(selection.anchor, selection.head);
+          if (scroll) editor.setScroll(scroll);
+        }
+        if (!dead && focused?.isConnected && el.contains(focused) && !host.contains(focused)
+            && !focused.matches('input, textarea, select, [contenteditable]')) focused.focus({preventScroll:true});
+        resolve(value);
+      }
+      finishForm = close;
+      document.addEventListener('focusin', event => {
+        if (!wrapper.contains(event.target) && Back.isTop(layer)) wrapper.focus({preventScroll:true});
+      }, options);
+      document.addEventListener('keydown', event => {
+        if (!Back.isTop(layer)) return;
+        if (!wrapper.contains(event.target)) {
+          event.stopImmediatePropagation();
+          event.preventDefault();
+          wrapper.focus({preventScroll:true});
+          return;
+        }
+        if (event.key === 'Escape' && !event.isComposing) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          close(null);
+        } else if (event.key === 'Tab') {
+          const controls = [...form.querySelectorAll('button, input, select, textarea')]
+            .filter(node => !node.disabled && !node.hidden);
+          const at = controls.indexOf(document.activeElement);
+          if (at < 0 || (event.shiftKey ? at === 0 : at === controls.length - 1)) {
+            event.preventDefault();
+            controls[event.shiftKey ? controls.length - 1 : 0]?.focus();
+          }
+        }
+      }, options);
+      actions.firstElementChild.onclick = () => close(null);
+      form.onsubmit = event => { event.preventDefault(); close(new FormData(form)); };
+      wrapper.focus({preventScroll:true});
     });
   }
 
@@ -797,7 +903,7 @@ VIEWS.ide = function (el, params) {
     await reload();
   }
   async function editorSettings() {
-    const data = await form('工程编辑器设置', function (form) {
+    const data = await form('工程编辑器设置', function (form, controlsForm) {
       const group = name => { const heading = document.createElement('h4'); heading.textContent = name; form.append(heading); };
       group('编辑显示');
       field(form, '字体', 'font', settings.font, [['mono','系统等宽'],['system','系统界面字体']]);
@@ -824,7 +930,7 @@ VIEWS.ide = function (el, params) {
       reset.textContent = '恢复默认';
       reset.onclick = function () {
         for (const [key,value] of Object.entries(IDEState.defaults)) {
-          const control = form.elements.namedItem(key);
+          const control = controlsForm.elements.namedItem(key);
           if (control) { if (control.type === 'checkbox') control.checked = value; else control.value = value; }
         }
       };
@@ -1056,12 +1162,19 @@ VIEWS.ide = function (el, params) {
   }
   el.addEventListener('click', function (event) {
     const button = event.target.closest('button');
-    if (!button) return;
+    if (!button || finishForm) return;
     if (lastHold && lastHold.button === button && Date.now() - lastHold.time < 800) return;
     const action = async function () {
       if (button.dataset.tabOpen) return openFile(button.dataset.tabOpen);
       if (button.dataset.tabClose) return closeTab(button.dataset.tabClose);
-      if (button.dataset.panel) return showPanel(button.dataset.panel);
+      if (button.dataset.panel) {
+        if (imeOpen() && panel.hidden) {
+          runTab = button.dataset.panel;
+          updatePanel();
+          return;
+        }
+        return showPanel(button.dataset.panel);
+      }
       if (button.dataset.symbol || button.dataset.edit) return symbol(button);
       if (button.dataset.open && info) {
         const node = info.nodes.find(item => item.path === button.dataset.open);
@@ -1108,16 +1221,29 @@ VIEWS.ide = function (el, params) {
           await GitWorkspaceUI.copy([...selectedFiles].join('\n'));
           return toast('已复制文件相对路径');
         case 'stop': ++pendingRun; return runner.cancel();
+        case 'undo':
+          if (!applying) adapter?.undo();
+          return refreshHistory();
         case 'run': return runIDE();
         case 'more': return info && more(button);
         case 'file': case 'folder': return info && createItem(button.dataset.ide, '');
         case 'settings': return editorSettings();
-        case 'collapse': panel.hidden = !panel.hidden; return updatePanel();
+        case 'collapse': return setPanelOpen(panel.hidden);
       }
     };
     action().catch(reportError);
   });
   el.addEventListener('contextmenu', function (event) {
+    if (finishForm) return;
+    if (event.target.closest('[data-ide=undo]')) {
+      event.preventDefault();
+      if (!lastHold || lastHold.button !== undoButton || Date.now() - lastHold.time >= 800) {
+        clearHold();
+        lastHold = {button:undoButton,time:Date.now()};
+        historyMenu(undoButton).catch(reportError);
+      }
+      return;
+    }
     const tab = event.target.closest('[data-tab-open]');
     const row = event.target.closest('.pro-file-row');
     if (tab || row) event.preventDefault();
@@ -1133,17 +1259,21 @@ VIEWS.ide = function (el, params) {
     }
   });
   el.addEventListener('pointerdown', function (event) {
-    if (event.target.closest('[data-keep-focus] button')) event.preventDefault();
-    if (event.pointerType !== 'touch') return;
-    const button = event.target.closest('[data-tab-open],[data-open]');
+    if (finishForm) return;
+    if (event.target.closest('[data-keep-focus] button, button[data-keep-focus]') ||
+        (imeOpen() && host.contains(document.activeElement) && event.target.closest('.pro-panels button'))) {
+      event.preventDefault();
+    }
+    const button = event.target.closest('[data-tab-open],[data-open],[data-ide=undo]');
+    if (event.pointerType !== 'touch' && button !== undoButton) return;
     if (!button) return;
     clearHold();
     hold = {id:event.pointerId, x:event.clientX, y:event.clientY, timer:setTimeout(function () {
       hold = null;
       if (!button.isConnected || dead) return;
       lastHold = {button,time:Date.now()};
-      const open = button.dataset.tabOpen ? tabMenu(button.dataset.tabOpen, button) :
-        treeMenu(button.dataset.open, button.parentElement.querySelector('[data-node-menu]'));
+      const open = button === undoButton ? historyMenu(button) : button.dataset.tabOpen ?
+        tabMenu(button.dataset.tabOpen, button) : treeMenu(button.dataset.open, button.parentElement.querySelector('[data-node-menu]'));
       open.catch(reportError);
     }, 480)};
   });
@@ -1185,6 +1315,7 @@ VIEWS.ide = function (el, params) {
   }, {passive:false});
   for (const type of ['touchend','touchcancel']) host.addEventListener(type, function (event) {
     if (event.touches.length !== 2) pinch = null;
+    if (type === 'touchcancel') cancelAnimationFrame(zoomFrame);
   }, {passive:true});
   host.addEventListener('wheel', function (event) {
     if (!event.ctrlKey || !event.deltaY) return;
@@ -1204,33 +1335,38 @@ VIEWS.ide = function (el, params) {
       if (!dead) { collapsed.delete(importFolder); await reload(); }
     } catch (error) { reportError(error); }
   });
-  const resize = get('.pro-resize');
-  let dragHeight = null;
-  resize.addEventListener('pointerdown', function (event) {
+  function finishResize(cancelled) {
+    if (!resizeGesture) return;
+    const {pointerId, height} = resizeGesture;
+    resizeGesture = null;
+    el.classList.remove('pro-resizing');
+    if (resize.hasPointerCapture(pointerId)) resize.releasePointerCapture(pointerId);
+    if (!cancelled && height !== null) {
+      if (height < 17) setPanelOpen(false);
+      currentHeight = [24, 42, 60, 78].reduce((nearest, value) =>
+        Math.abs(value - height) < Math.abs(nearest - height) ? value : nearest);
+      layout();
+    }
+    el.style.setProperty('--pro-panel-height', currentHeight + '%');
+  }
+  resize.addEventListener('pointerdown', event => {
+    if (imeOpen() || finishForm || resizeGesture || event.button !== 0) return;
+    resizeGesture = {pointerId:event.pointerId, height:null};
     el.classList.add('pro-resizing');
     if (panel.hidden) showPanel(runTab);
     resize.setPointerCapture(event.pointerId);
   });
-  resize.addEventListener('pointermove', function (event) {
-    if (!resize.hasPointerCapture(event.pointerId)) return;
+  resize.addEventListener('pointermove', event => {
+    if (!resizeGesture || resizeGesture.pointerId !== event.pointerId) return;
+    if (imeOpen() || finishForm) return finishResize(true);
     const bounds = el.getBoundingClientRect();
-    dragHeight = (bounds.bottom - event.clientY) * 100 / bounds.height;
-    currentHeight = Math.max(14, Math.min(78, dragHeight));
-    el.style.setProperty('--pro-panel-height', currentHeight + '%');
+    resizeGesture.height = (bounds.bottom - event.clientY) * 100 / bounds.height;
+    el.style.setProperty('--pro-panel-height', Math.max(14, Math.min(78, resizeGesture.height)) + '%');
   });
-  resize.addEventListener('lostpointercapture', function () {
-    el.classList.remove('pro-resizing');
-    if (dragHeight !== null) {
-      if (dragHeight < 17) { panel.hidden = true; updatePanel(); }
-      currentHeight = [24, 42, 60, 78].reduce((nearest, height) =>
-        Math.abs(height - currentHeight) < Math.abs(nearest - currentHeight) ? height : nearest);
-      el.style.setProperty('--pro-panel-height', currentHeight + '%');
-      dragHeight = null;
-    }
-    layout();
-  });
+  resize.addEventListener('lostpointercapture', () => finishResize(imeOpen() || !!finishForm));
+  resize.addEventListener('pointercancel', () => finishResize(true));
   resize.addEventListener('keydown', function (event) {
-    if (!['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+    if (imeOpen() || finishForm || !['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
     event.preventDefault();
     if (panel.hidden) showPanel(runTab);
     currentHeight = Math.max(20, Math.min(78, event.key === 'Home' ? 20 : event.key === 'End' ? 78 :
@@ -1247,7 +1383,7 @@ VIEWS.ide = function (el, params) {
   window.addEventListener('pagehide', checkpoint, {signal: updates.signal});
   window.addEventListener('resize', keyboard, {signal: updates.signal});
   el.addEventListener('keydown', event => {
-    if (event.isComposing || adapter?.isComposing() || event.altKey ||
+    if (finishForm || event.isComposing || adapter?.isComposing() || event.altKey ||
         !(event.ctrlKey || event.metaKey) || event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === 'p' && info && !busy && !applying) {
@@ -1270,12 +1406,14 @@ VIEWS.ide = function (el, params) {
   el.__onBack = function () {
     if (adapter?.closeSearch?.()) return true;
     if (!explorer.hidden && window.innerWidth < 850) setExplorer(false);
-    else if (!panel.hidden) { panel.hidden = true; updatePanel(); }
+    else if (!panel.hidden) setPanelOpen(false);
     else queueMicrotask(leave);
     return true;
   };
   el.__cleanup = function () {
     clearHold();
+    finishResize(true);
+    finishForm?.(null);
     cancelAnimationFrame(zoomFrame);
     if (zoomTimer) { clearTimeout(zoomTimer); IDEState.savePreferences(settings); }
     checkpoint();

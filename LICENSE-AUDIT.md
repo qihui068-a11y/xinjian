@@ -18,6 +18,10 @@
 | Python 标准库与 wheel | 随包包括 NumPy `2.2.5`、Matplotlib `3.8.4`、Pillow `11.3.0` 和其他 wheel，版本见 `pyodide-lock.json` 和 wheel 文件名 | 各 wheel 的 `.dist-info` 声明和随附许可证各自适用。WASM、标准库和编译器 sysroot 的传递许可清单待核查 |
 | esbuild、jsdom、Playwright | 构建或测试。esbuild `0.25.12`、jsdom `26.1.0` 见锁文件。Playwright 按本地测试环境安装 | 以各依赖安装包自带声明为准。正式 APK 不含这些开发工具 |
 
+## 0.9.11 依赖核查
+
+沿用原有 CM6、JGit 版本和许可证。编辑历史访问使用既有 `@codemirror/commands`，离线预览提示使用 Android SDK。本版没有新引入第三方代码。
+
 ## 0.9.10 发布核查
 
 本版无新增生产依赖，保留原有 JGit 和 CodeMirror 6 许可证声明及锁文件。scrcpy 5.0.1 来自官方发布，仅用于本机真机验收。APK 和源码附件均排除其程序、验收截图、签名材料和凭据。
