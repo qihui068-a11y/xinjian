@@ -51,21 +51,23 @@ var EditorAdapter = (function () {
       numbers.scrollTop = input.scrollTop;
     }
     function decorate() {
-      const width = input.clientWidth, height = input.clientHeight;
-      const visible = width && height && rows.length && !pane.classList.contains('pro-code-plain');
+      const visible = rows.length && !pane.classList.contains('pro-code-plain');
       marks.hidden = !visible;
       if (!visible) return;
+      const {width, height} = marks.getBoundingClientRect();
+      if (!width || !height) return;
       const scale = window.devicePixelRatio || 1;
       if (marks.width !== Math.ceil(width * scale)) marks.width = Math.ceil(width * scale);
       if (marks.height !== Math.ceil(height * scale)) marks.height = Math.ceil(height * scale);
       const ctx = marks.getContext('2d');
       if (!ctx) return;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.setTransform(marks.width / width, 0, 0, marks.height / height, 0, 0);
       ctx.clearRect(0,0,width,height);
       const css = getComputedStyle(input), lineHeight = parseFloat(css.lineHeight);
       const rgb = css.getPropertyValue('--fg-rgb').trim() || '127,127,127';
       ctx.font = css.fontSize + ' ' + css.fontFamily;
-      const originX = 10 - input.scrollLeft, originY = 9 - input.scrollTop;
+      const originX = parseFloat(css.paddingLeft) - input.scrollLeft;
+      const originY = parseFloat(css.paddingTop) - input.scrollTop;
       const lineAt = at => {
         let low = 0, high = rows.length;
         while (low + 1 < high) {
@@ -114,6 +116,14 @@ var EditorAdapter = (function () {
         break;
       }
     }
+    // Observe the shared grid row so resizing the terminal repaints the canvas before
+    // Chromium can stretch an old drawing over the new editor dimensions.
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (draw) return;
+      sync();
+      decorate();
+    }) : null;
+    resize?.observe(input);
     function paint() {
       if (frame) return;
       frame = requestAnimationFrame(function () {
@@ -303,7 +313,7 @@ var EditorAdapter = (function () {
       canRedo: () => !readonly && !composing && redo.length > 0,
       undo: () => operation(undo, redo, true), redo: () => operation(redo, undo, false),
       snapshot: () => ({text: input.value, selection: selection(), scroll: {top: input.scrollTop, left: input.scrollLeft}, undo, redo}),
-      destroy: () => { cancelAnimationFrame(frame); pane.remove(); }
+      destroy: () => { resize?.disconnect(); cancelAnimationFrame(frame); pane.remove(); }
     };
   }
 

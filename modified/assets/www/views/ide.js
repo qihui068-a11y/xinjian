@@ -24,7 +24,7 @@ VIEWS.ide = function (el, params) {
   const icon = (act, name, label) => '<button class="icon-btn" type="button" data-ide="' + act +
     '" aria-label="' + label + '" title="' + label + '">' + svg(name) + '</button>';
 
-  el.innerHTML = '<header class="pro-top">' +
+  el.innerHTML = '<div class="pro-main"><header class="pro-top">' +
     icon('back', 'back', '返回工程管理') + icon('tree', 'folder', '资源管理器') +
     '<div class="pro-title"><strong></strong><small></small></div>' +
     '<button class="icon-btn pro-undo is-unavailable" type="button" data-ide="undo" data-keep-focus ' +
@@ -55,7 +55,7 @@ VIEWS.ide = function (el, params) {
     '<section class="pro-issues" hidden></section><section class="pro-fuo" hidden></section>' +
     '<p class="pro-run-empty">等待运行</p></div></section>' +
     '<div class="pro-status"><span data-caret></span><span data-ide-language></span><span data-save role="status"></span>' +
-    '<button type="button" data-ide="settings" aria-label="编辑器设置">' + svg('more') + '</button></div>' +
+    '<button type="button" data-ide="settings" aria-label="编辑器设置">' + svg('more') + '</button></div></div>' +
     '<div class="pro-symbols" data-keep-focus hidden></div>' +
     '<input class="pro-import" type="file" hidden>';
   const get = selector => el.querySelector(selector);
@@ -658,7 +658,7 @@ VIEWS.ide = function (el, params) {
   }
   function showPanel(tab) {
     runTab = tab;
-    setPanelOpen(true);
+    setPanelOpen(!imeOpen() || !panel.hidden);
   }
   function renderIssue() {
     const area = get('.pro-issues');
@@ -1167,14 +1167,7 @@ VIEWS.ide = function (el, params) {
     const action = async function () {
       if (button.dataset.tabOpen) return openFile(button.dataset.tabOpen);
       if (button.dataset.tabClose) return closeTab(button.dataset.tabClose);
-      if (button.dataset.panel) {
-        if (imeOpen() && panel.hidden) {
-          runTab = button.dataset.panel;
-          updatePanel();
-          return;
-        }
-        return showPanel(button.dataset.panel);
-      }
+      if (button.dataset.panel) return showPanel(button.dataset.panel);
       if (button.dataset.symbol || button.dataset.edit) return symbol(button);
       if (button.dataset.open && info) {
         const node = info.nodes.find(item => item.path === button.dataset.open);

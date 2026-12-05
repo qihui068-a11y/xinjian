@@ -1,14 +1,19 @@
 .pro-ide {
   --pro-panel-height: 40%;
   --pro-safe-top: max(var(--safe-t, 0px), env(safe-area-inset-top), 7px);
-  display: flex; flex-direction: column; overflow: hidden; min-width: 0; min-height: 0;
+  display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  overflow: hidden; min-width: 0; min-height: 0;
   padding-top: var(--pro-safe-top); padding-bottom: max(var(--safe-b, 0px), env(safe-area-inset-bottom));
   background: var(--bg); color: var(--fg);
 }
 .editor-ime-visible .pro-ide {
   top: var(--editor-ime-top, 0px);
-  bottom: var(--editor-ime-offset, 0px);
+  bottom: auto;
+  height: var(--pro-visible-height);
   padding-bottom: 0;
+}
+.pro-main {
+  grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
 }
 .pro-ide [hidden] { display: none !important; }
 .pro-ide button { color: inherit; }
@@ -46,12 +51,12 @@
 .pro-editor:empty { flex: 0; }
 .pro-engine-host, .pro-light-editor { position: absolute; inset: 0; overflow: hidden; }
 .pro-empty { margin: auto; padding: 16px; color: var(--fg-2); font-size: 14px; text-align: center; }
-.pro-light-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-.pro-code-marks { position: absolute; inset: 0 0 0 var(--pro-gutter, 0px); width: calc(100% - var(--pro-gutter, 0px)); height: 100%; pointer-events: none; }
+.pro-light-editor { display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); }
+.pro-code-marks { position: absolute; grid-area: 1 / 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .pro-light-editor pre, .pro-light-editor textarea, .pro-line-numbers {
   font: var(--pro-code-size, 15px) / var(--pro-code-height, 1.55) var(--pro-code-font, monospace);
   padding: 9px 10px; margin: 0; border: 0; border-radius: 0; white-space: pre;
-  tab-size: inherit; word-spacing: normal; letter-spacing: normal;
+  tab-size: inherit; word-spacing: normal; letter-spacing: normal; font-variant-ligatures: none;
 }
 .pro-light-editor textarea { font-weight: normal; padding-inline: 10px; overflow: auto; resize: none; outline: none; color: transparent;
   caret-color: var(--fg); background: none; position: relative; grid-column: 2; grid-row: 1; width: 100%; height: 100%; box-shadow: none; }
@@ -64,7 +69,8 @@
 .pro-code-plain textarea { color: var(--fg); }
 .pro-ide .pro-completion { position: absolute; z-index: 2; inset: auto 4px 3px var(--pro-gutter, 4px); }
 .pro-code-plain textarea::selection { color: var(--fg); }
-.pro-symbols { display: flex; flex: 0 0 35px; border-top: 1px solid var(--sep); overflow: auto hidden; scrollbar-width: none; background: var(--group); }
+.pro-symbols { grid-row: 2; display: flex; min-height: 35px; border-top: 1px solid var(--sep); overflow: auto hidden;
+  scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; background: var(--group); }
 .pro-symbols button { flex: 0 0 auto; min-width: 33px; padding: 0 8px; border: 0; border-right: 1px solid var(--sep); background: transparent; font: 14px monospace; }
 .pro-explorer { position: absolute; inset: 0 auto 0 0; z-index: 4; display: flex; flex-direction: column; width: min(81%, 350px);
   background: var(--bg); border-right: 1px solid var(--sep); animation: pro-slide 250ms var(--ease-navigation) both; }
@@ -91,9 +97,12 @@
 .pro-resizing .pro-bottom, .anim-off .pro-bottom { transition: none; }
 @media (prefers-reduced-motion: reduce) { .pro-bottom { transition: none; } }
 .pro-bottom.is-open { flex-basis: var(--pro-panel-height); }
-.editor-ime-visible .pro-ide .pro-bottom { flex-basis: 33px; }
+.editor-ime-visible .pro-ide .pro-bottom { flex-basis: auto; transition: none; }
 .editor-ime-visible .pro-ide .pro-bottom.is-open { flex-basis: clamp(33px, 28%, 168px); }
 .editor-ime-visible .pro-ide .pro-status, .editor-ime-visible .pro-ide .pro-resize { display: none; }
+.editor-ime-visible .pro-ide .pro-panels { touch-action: none; }
+.editor-ime-visible .pro-ide .pro-panel-content,
+.editor-ime-visible .pro-ide .run-body { overscroll-behavior: contain; }
 .pro-resize { height: 9px; flex: 0 0 9px; touch-action: none; cursor: ns-resize; display: grid; place-items: center; }
 .pro-resize::before { content: ''; width: 28px; height: 3px; border-radius: 3px; background: var(--fg-3); }
 .pro-panels { display: flex; align-items: stretch; flex: 0 0 32px; border-bottom: 1px solid var(--sep); }

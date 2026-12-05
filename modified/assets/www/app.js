@@ -564,9 +564,13 @@
     var visibleHeight = viewport ? viewport.height : layoutHeight;
     var visualTop = viewport ? Math.min(Math.max(0, viewport.offsetTop), Math.max(0, layoutHeight - visibleHeight)) : 0;
     var bottom = visualTop + visibleHeight;
+    var workbenchHeight = visibleHeight;
     if (editorKeyboardVisible && editorNativeVisibleHeight > 0) {
       var scale = viewport ? viewport.scale || 1 : 1;
       var nativeHeight = editorNativeVisibleHeight / ((window.devicePixelRatio || 1) * scale);
+      // Android reports the keyboard edge in screen coordinates relative to the WebView.
+      // This is a visible height even when Chromium pans the visual viewport over the document.
+      workbenchHeight = nativeHeight;
       // 原生边界从 WebView 顶部量起。常规比例下浏览器平移光标不会移动键盘上沿。
       bottom = nativeHeight + (scale === 1 ? 0 : visualTop);
     }
@@ -574,10 +578,15 @@
     visualTop = Math.min(visualTop, bottom);
     var overlap = Math.ceil(Math.max(0, layoutHeight - bottom));
     var imeVisible = editorKeyboardVisible || overlap > 0;
-    if (imeVisible) root.style.setProperty('--editor-ime-bottom', Math.floor(bottom) + 'px');
-    else root.style.removeProperty('--editor-ime-bottom');
+    if (imeVisible) {
+      root.style.setProperty('--editor-ime-bottom', Math.floor(bottom) + 'px');
+      root.style.setProperty('--pro-visible-height', workbenchHeight + 'px');
+    } else {
+      root.style.removeProperty('--editor-ime-bottom');
+      root.style.removeProperty('--pro-visible-height');
+    }
     // WebView 为了露出光标可能平移可见视口，顶栏也要对齐它的上沿。
-    root.style.setProperty('--editor-ime-top', (imeVisible ? Math.floor(visualTop) : 0) + 'px');
+    root.style.setProperty('--editor-ime-top', (imeVisible ? visualTop : 0) + 'px');
     root.style.setProperty('--editor-ime-offset', overlap + 'px');
     root.classList.toggle('editor-ime-visible', imeVisible);
   }
