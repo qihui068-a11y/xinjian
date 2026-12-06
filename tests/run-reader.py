@@ -679,26 +679,44 @@ def test_gestures_and_large_text(page):
 
     touch('touchStart', 290)
     touch('touchMove', 270)
-    page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
+    page.wait_for_function("document.querySelector('.reader-turn-sheet')?.style.transform.includes('rotateY')")
     touch('touchEnd')
-    page.wait_for_function("!document.querySelector('.reader-content').style.transform")
+    page.wait_for_function("!document.querySelector('.reader-turn')")
     assert page.locator('.reader-scroll').evaluate('el => el.scrollLeft') == 0
 
     touch('touchStart', 290)
     touch('touchMove', 125)
-    page.wait_for_function("document.querySelector('.reader-content').style.transform.includes('rotateY')")
+    page.wait_for_function("document.querySelector('.reader-turn-sheet')?.style.transform.includes('rotateY')")
+    if os.environ.get('XJ_READER_SHOT'):
+        page.screenshot(path=os.environ['XJ_READER_SHOT'])
     touch('touchEnd')
+    page.wait_for_function("!document.querySelector('.reader-turn')")
     page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft > 0")
+
+    touch('touchStart', 120)
+    touch('touchMove', 310)
+    page.wait_for_function("document.querySelector('.reader-turn-sheet')?.style.transform.includes('rotateY')")
+    touch('touchEnd')
+    page.wait_for_function("!document.querySelector('.reader-turn')")
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft === 0")
+
+    touch('touchStart', 120)
+    touch('touchMove', 310)
+    assert page.locator('.reader-turn').count() == 0
+    touch('touchEnd')
+    assert page.locator('.reader-scroll').evaluate('el => el.scrollLeft') == 0
+
     choose(page, '翻页效果', '平滑滑动')
     touch('touchStart', 290)
     touch('touchMove', 235)
-    page.wait_for_function("document.querySelector('.reader-content').style.transform.startsWith('translateX')")
+    page.wait_for_function("document.querySelector('.reader-turn-sheet')?.style.transform.startsWith('translateX')")
     touch('touchEnd')
+    page.wait_for_function("!document.querySelector('.reader-turn')")
     page.emulate_media(reduced_motion='reduce')
     page.wait_for_function("!Anim.enabled()")
     touch('touchStart', 290)
     touch('touchMove', 125)
-    assert not page.locator('.reader-content').evaluate('el => el.style.transform')
+    assert page.locator('.reader-turn').count() == 0
     touch('touchEnd')
     page.evaluate("""() => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: true });
@@ -711,6 +729,23 @@ def test_gestures_and_large_text(page):
       delete document.hidden;
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
+
+    pages = page.evaluate("""() => {
+      const label = document.querySelector('.reader-progress span').textContent;
+      const match = /(\\d+) \\/ (\\d+) 页/.exec(label);
+      const count = match ? Number(match[2]) : 1;
+      const scroll = document.querySelector('.reader-scroll');
+      scroll.scrollLeft = Math.max(0, count - 1) * scroll.clientWidth;
+      return count;
+    }""")
+    assert pages > 1
+    page.wait_for_function("document.querySelector('.reader-scroll').scrollLeft > 0")
+    touch('touchStart', 290)
+    touch('touchMove', 125)
+    assert page.locator('.reader-turn').count() == 0
+    touch('touchEnd')
+    page.wait_for_function("document.querySelector('.reader-content').textContent.includes('第二章 归来')")
+    page.wait_for_function("getComputedStyle(document.querySelector('.reader-frame')).opacity === '1'")
     close_reader(page)
 
     benchmark = page.evaluate("""async () => {
@@ -735,6 +770,46 @@ def test_gestures_and_large_text(page):
     assert benchmark['ticks'] >= 10 and benchmark['lazy'] and benchmark['lastLength'] > 0
     assert benchmark['elapsed'] < 20000, benchmark
     print('PASS finger-follow curl and slide, return, reduced motion, background timing, and 20 MiB bounded TXT')
+
+
+def test_turn_boundaries(page):
+    page.evaluate("""() => {
+      Books.saveSettings(Object.assign({}, Books.defaults, { mode: 'page', effect: 'none' }));
+      Books.save('长篇.TXT', { index: 1, fraction: 0, anchor: '', textOffset: 0 });
+    }""")
+    open_file(page, '长篇.TXT')
+    scroll = page.locator('.reader-scroll')
+    expect(page.locator('.reader-content')).to_contain_text('第二章 归来')
+    scroll.press('PageUp')
+    page.wait_for_function("Books.record('长篇.TXT').index === 0")
+    assert scroll.evaluate('node => node.scrollLeft === node.scrollWidth - node.clientWidth'), \
+        'going back from the first page of a chapter should restore the preceding chapter’s last page'
+    close_reader(page)
+
+    page.emulate_media(reduced_motion='no-preference')
+    page.evaluate("""() => {
+      Anim.setEnabled(true);
+      Books.saveSettings(Object.assign({}, Books.defaults, { mode: 'page', effect: 'curl' }));
+      Books.save('长篇.TXT', { index: 0, fraction: 0, anchor: '', textOffset: 0 });
+    }""")
+    open_file(page, '长篇.TXT')
+    cdp = page.context.new_cdp_session(page)
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 290, 'y': 275}]})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 220, 'y': 275}]})
+    page.wait_for_function("document.querySelector('.reader-turn-sheet')")
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_function("!document.querySelector('.reader-turn')")
+    assert scroll.evaluate('node => node.scrollLeft') == 0, 'backgrounding must cancel an unreleased drag'
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    page.evaluate("""() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    assert page.evaluate("Books.record('长篇.TXT').fraction") == 0
+    print('PASS previous chapter last page and no phantom turn when an unreleased drag enters background')
 
 
 def test_shelf(page):
@@ -787,6 +862,8 @@ with sync_playwright() as playwright:
     try:
         if os.environ.get('XJ_READER_CASE') == 'long-toc':
             test_large_toc(page)
+        elif os.environ.get('XJ_READER_CASE') == 'turn-boundaries':
+            test_turn_boundaries(page)
         else:
             test_text(page)
             test_epub(page, external_fetches)

@@ -6,12 +6,13 @@ VIEWS.reader = function (el, params) {
   var encoding = Books.record(name).encoding || 'auto';
   var preferences = Books.settings();
   var book, index = 0, loadId = 0, disposed = false, ready = false;
-  var saveTimer, urls = [], motion = null, gesture = null, layoutPosition = null;
+  var saveTimer, urls = [], gesture = null, layoutPosition = null;
   var chromeHidden = true, stablePosition = null, dimensions = '', pageCount = 1, pageWidth = 0;
   var chapters = [], chapterPreview = null;
   var activeSheet, searchId = 0, searchResults, activeResult = -1, activeHit, query = '';
   var fontName = '', readStart = 0, readTimer, autoFrame, autoLast, autoRemainder = 0;
-  var selectionPin, selectionFrame, deferredTurn, nativePreferences, nativeReaderDark, settingsTimer, autoPaused = false;
+  var selectionPin, selectionFrame, nativePreferences, nativeReaderDark, settingsTimer, autoPaused = false;
+  var turnState = null, chapterMotion = null;
   el.classList.add('reader-view');
   el.innerHTML =
     '<header class="topbar reader-bar reader-chrome"><button type="button" class="icon-btn" data-act="back" aria-label="返回">' +
@@ -244,7 +245,11 @@ VIEWS.reader = function (el, params) {
   function updateLayout() {
     if (!ready || disposed) return;
     var size = scroll.clientWidth + ':' + scroll.clientHeight;
-    if (!layoutPosition && dimensions && dimensions !== size && stablePosition) layoutPosition = stablePosition;
+    if (dimensions && dimensions !== size) {
+      gesture = null;
+      clearMotion();
+      if (!layoutPosition && stablePosition) layoutPosition = stablePosition;
+    }
     dimensions = size;
     paginate();
     if (layoutPosition) moveTo(layoutPosition);
@@ -258,6 +263,7 @@ VIEWS.reader = function (el, params) {
 
   function activate(pin, direction) {
     if (!book || disposed) return;
+    clearMotion();
     var target = Math.min(book.sections.length - 1, Math.max(0, Number(pin.index) | 0));
     var same = ready && target === index;
     index = target;
@@ -297,40 +303,20 @@ VIEWS.reader = function (el, params) {
     updateLayout();
     if (layoutPosition.textOffset == null && !layoutPosition.anchor && !layoutPosition.fraction) layoutPosition.textOffset = 0;
     stablePosition = layoutPosition;
-    animate(direction);
+    if (!same && direction && animated()) {
+      chapterMotion = content.animate([{ opacity: .72 }, { opacity: 1 }],
+        { duration: 220, easing: 'cubic-bezier(.16,.78,.27,1)' });
+    }
     syncReading();
     persist();
   }
 
   function animated() { return preferences.effect !== 'none' && Anim.enabled() && typeof content.animate === 'function'; }
-  function pose(x) {
-    if (preferences.effect !== 'curl') return 'translateX(' + x + 'px)';
-    var angle = Math.max(-25, Math.min(25, x / 3.9));
-    return 'perspective(650px) translateX(' + (x * .65) + 'px) rotateY(' + angle + 'deg)';
-  }
-  function clearMotion() {
-    if (motion) motion.cancel();
-    motion = null;
-    content.style.removeProperty('transform');
-    content.style.removeProperty('transform-origin');
-    content.removeAttribute('data-dragging');
-  }
-  function play(frames, duration, ease, done) {
-    if (!animated()) { if (done) done(); return; }
-    motion = content.animate(frames, { duration: duration, easing: ease });
-    if (done) motion.onfinish = done;
-  }
-  function animate(direction) {
-    clearMotion();
-    if (!direction || !animated()) return;
-    content.style.transformOrigin = direction > 0 ? 'left center' : 'right center';
-    var distance = Math.min(104, scroll.clientWidth * .28) * direction;
-    play([{ opacity: .7, transform: pose(distance) }, { opacity: 1, transform: 'none' }],
-      preferences.effect === 'curl' ? 248 : 205, 'cubic-bezier(.16,.78,.25,1)');
-  }
 
   async function open() {
     var token = ++loadId;
+    gesture = null;
+    clearMotion();
     ready = false;
     syncReading();
     searchId++;
@@ -399,17 +385,13 @@ VIEWS.reader = function (el, params) {
     if (paged()) {
       var targetPage = currentPage() + direction;
       if (targetPage >= 0 && targetPage < pageCount) {
-        clearMotion();
-        showPage(targetPage);
-        updateControls();
-        persist();
-        animate(direction);
+        pageTurn(direction, targetPage);
         return;
       }
     }
     var target = index + direction;
     if (target >= 0 && target < book.sections.length) {
-      activate({ index: target, fraction: direction < 0 && preferences.mode === 'page' ? 1 : 0 }, direction);
+      activate({ index: target, fraction: paged() && direction < 0 ? 1 : 0 }, direction);
     }
   }
 
@@ -419,29 +401,169 @@ VIEWS.reader = function (el, params) {
       index + 1 < book.sections.length || currentPage() < pageCount - 1;
   }
 
-  function settleSwipe(offset, direction) {
-    var start = pose(offset);
-    if (direction && canTurn(direction)) {
-      if (!animated()) { clearMotion(); return turn(direction); }
-      var exit = -direction * Math.min(180, scroll.clientWidth * .44);
-      deferredTurn = function () { turn(direction); };
-      play([{ transform: start, opacity: 1 }, { transform: pose(exit), opacity: .46 }],
-        95, 'cubic-bezier(.2,.6,.38,1)', flushTurn);
+  function pageSnapshot(page) {
+    var frameRect = frame.getBoundingClientRect();
+    var scrollRect = scroll.getBoundingClientRect();
+    var baseLeft = frameRect.left - scrollRect.left + scroll.scrollLeft;
+    var baseTop = frameRect.top - scrollRect.top + scroll.scrollTop;
+    var clone = frame.cloneNode(true);
+    clone.classList.add('reader-turn-page');
+    clone.style.position = 'absolute';
+    clone.style.margin = '0';
+    clone.style.left = baseLeft + 'px';
+    clone.style.top = baseTop + 'px';
+    clone.style.width = frameRect.width + 'px';
+    clone.style.height = frameRect.height + 'px';
+    var body = clone.querySelector('.reader-content');
+    if (body) {
+      body.style.position = 'relative';
+      body.style.left = (-page * pageWidth) + 'px';
+    }
+    clone.querySelectorAll('.reader-status').forEach(function (node) { node.hidden = true; });
+    clone.querySelectorAll('[id]').forEach(function (node) { node.removeAttribute('id'); });
+    return clone;
+  }
+
+  function startPageTurn(direction, targetPage) {
+    if (!ready || !paged() || targetPage < 0 || targetPage >= pageCount || targetPage === currentPage()) return null;
+    // The two animated copies repeat the whole chapter's layout. Bound both
+    // the number of columns and the DOM/image workload before cloning it.
+    if (pageCount > 48 || content.getElementsByTagName('*').length > 1200 ||
+      content.getElementsByTagName('img').length > 8) return null;
+    clearTurn(turnState);
+    var viewRect = el.getBoundingClientRect(), rect = scroll.getBoundingClientRect();
+    var overlay = document.createElement('div');
+    overlay.className = 'reader-turn ' + (direction > 0 ? 'next' : 'prev');
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.inert = true;
+    overlay.style.left = (rect.left - viewRect.left) + 'px';
+    overlay.style.top = (rect.top - viewRect.top) + 'px';
+    overlay.style.width = rect.width + 'px';
+    overlay.style.height = rect.height + 'px';
+    var under = pageSnapshot(targetPage);
+    under.classList.add('reader-turn-under');
+    var sheet = pageSnapshot(currentPage());
+    sheet.classList.add('reader-turn-sheet');
+    var fold = document.createElement('div');
+    fold.className = 'reader-turn-fold';
+    overlay.appendChild(under);
+    overlay.appendChild(sheet);
+    overlay.appendChild(fold);
+    el.appendChild(overlay);
+    frame.style.visibility = 'hidden';
+    var state = { direction: direction, targetPage: targetPage,
+      overlay: overlay, sheet: sheet, fold: fold, progress: 0, raf: 0, commit: false };
+    turnState = state;
+    setPageTurn(state, 0);
+    return state;
+  }
+
+  function setPageTurn(state, progress) {
+    if (!state || !state.sheet) return;
+    var value = Math.max(0, Math.min(1, progress));
+    state.progress = value;
+    state.sheet.style.setProperty('--turn-t', value);
+    state.overlay.style.setProperty('--turn-t', value);
+    if (preferences.effect === 'curl') {
+      var turn = Math.pow(value, 1.28);
+      var angle = state.direction > 0 ? -turn * 178 : turn * 178;
+      state.sheet.style.transformOrigin = state.direction > 0 ? 'left center' : 'right center';
+      state.sheet.style.transform = 'perspective(1500px) rotateY(' + angle + 'deg) translateZ(' + (value * 1.5) + 'px)';
+      state.sheet.style.boxShadow = '0 0 ' + (14 + value * 42) + 'px rgba(0,0,0,' + (.08 + value * .35) + ')';
+      state.sheet.style.opacity = value > .92 ? String(Math.max(0, (1 - value) / .08)) : '1';
+      var cut = 4 + value * Math.max(28, pageWidth * .34);
+      var origin = state.direction > 0 ? '100% 100%' : '0% 100%';
+      var mask = 'radial-gradient(circle at ' + origin + ', transparent 0 ' + cut + 'px, #000 ' + (cut + 22) + 'px)';
+      state.sheet.style.maskImage = mask;
+      state.sheet.style.webkitMaskImage = mask;
+      state.sheet.style.clipPath = 'none';
+      state.fold.style.opacity = String(Math.min(.9, value * 1.1));
+    } else {
+      state.sheet.style.transformOrigin = 'center';
+      state.sheet.style.transform = 'translateX(' + (-state.direction * value * pageWidth) + 'px)';
+      state.sheet.style.boxShadow = '0 0 ' + (value * 24) + 'px rgba(0,0,0,' + (value * .22) + ')';
+      state.sheet.style.opacity = String(1 - value * .18);
+      state.sheet.style.clipPath = 'none';
+      state.sheet.style.maskImage = 'none';
+      state.sheet.style.webkitMaskImage = 'none';
+      state.fold.style.opacity = '0';
+    }
+  }
+
+  function runTurn(state, target, duration, done) {
+    if (!state) return;
+    var from = state.progress;
+    var started = performance.now();
+    function step(now) {
+      if (turnState !== state) return;
+      var part = Math.min(1, (now - started) / duration);
+      var eased = 1 - Math.pow(1 - part, 3);
+      setPageTurn(state, from + (target - from) * eased);
+      if (part < 1) state.raf = requestAnimationFrame(step);
+      else {
+        state.raf = 0;
+        if (done) done();
+      }
+    }
+    if (!animated() || duration <= 0) {
+      setPageTurn(state, target);
+      if (done) done();
       return;
     }
-    clearMotion();
-    if (!animated() || !offset) return;
-    content.style.transformOrigin = offset > 0 ? 'right center' : 'left center';
-    play([{ transform: start }, { transform: pose(-offset * .06), offset: .79 }, { transform: 'none' }],
-      185, 'cubic-bezier(.18,.75,.27,1)');
+    state.raf = requestAnimationFrame(step);
+  }
+
+  function clearTurn(state) {
+    if (!state) state = turnState;
+    if (!state || state !== turnState) return;
+    if (state.raf) cancelAnimationFrame(state.raf);
+    state.overlay.remove();
+    turnState = null;
+    frame.style.visibility = '';
+    content.removeAttribute('data-dragging');
+  }
+
+  function clearMotion() {
+    if (turnState) clearTurn(turnState);
+    if (chapterMotion) chapterMotion.cancel();
+    chapterMotion = null;
+    content.removeAttribute('data-dragging');
+  }
+
+  function goPage(target) {
+    userPosition();
+    showPage(target);
+    stablePosition = currentPosition();
+    updateControls();
+    persist();
+  }
+
+  function commitPageTurn(state) {
+    if (!state || turnState !== state) return;
+    clearTurn(state);
+    goPage(state.targetPage);
+  }
+
+  function finishPageTurn(state, commit) {
+    if (!state || turnState !== state) return;
+    state.commit = commit;
+    runTurn(state, commit ? 1 : 0, commit ? (preferences.effect === 'curl' ? 300 : 240) : 200, function () {
+      if (!state || turnState !== state) return;
+      if (commit) commitPageTurn(state);
+      else clearTurn(state);
+    });
+  }
+
+  function pageTurn(direction, targetPage) {
+    var state = animated() && startPageTurn(direction, targetPage);
+    if (state) finishPageTurn(state, true);
+    else goPage(targetPage);
   }
 
   function flushTurn() {
-    if (!deferredTurn) return;
-    var commit = deferredTurn;
-    deferredTurn = null;
-    clearMotion();
-    commit();
+    if (!turnState) return;
+    if (turnState.commit) commitPageTurn(turnState);
+    else clearTurn(turnState);
   }
 
   function feature(trigger, title, html, variant, onClose) {
@@ -475,9 +597,10 @@ VIEWS.reader = function (el, params) {
     if (values.mode === 'page') values.auto = false;
     var updated = Object.assign({}, reset ? Books.defaults : preferences, values);
     var reflow = typography.concat('mode').some(function (key) { return preferences[key] !== updated[key]; });
-    if (reflow) {
+    if (reflow || preferences.effect !== updated.effect) {
+      gesture = null;
       flushTurn();
-      keepPosition();
+      if (reflow) keepPosition();
       clearMotion();
     }
     if (preferences.auto !== updated.auto) autoPaused = false;
@@ -1133,7 +1256,7 @@ VIEWS.reader = function (el, params) {
     clearMotion();
     var area = scroll.getBoundingClientRect();
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, axis: '',
-      offset: 0, lastX: event.clientX, lastTime: event.timeStamp, speed: 0,
+      lastX: event.clientX, lastTime: event.timeStamp, speed: 0, direction: 0, pageTurn: null,
       canTurn: preferences.mode === 'page' && event.clientX - area.left > 24 && area.right - event.clientX > 24 };
   });
   scroll.addEventListener('pointermove', function (event) {
@@ -1157,12 +1280,14 @@ VIEWS.reader = function (el, params) {
     }
     gesture.lastX = event.clientX;
     gesture.lastTime = event.timeStamp;
-    var possible = canTurn(dx < 0 ? 1 : -1);
-    var limit = scroll.clientWidth * (possible ? .84 : .16);
-    gesture.offset = Math.sign(dx) * Math.min(limit, Math.abs(dx) * (possible ? 1 : .25));
-    if (animated()) {
-      content.style.transformOrigin = dx < 0 ? 'left center' : 'right center';
-      content.style.transform = pose(gesture.offset);
+    var direction = dx < 0 ? 1 : -1;
+    if (direction !== gesture.direction) {
+      if (gesture.pageTurn) clearTurn(gesture.pageTurn);
+      gesture.direction = direction;
+      gesture.pageTurn = animated() ? startPageTurn(direction, currentPage() + direction) : null;
+    }
+    if (gesture.pageTurn && pageWidth) {
+      setPageTurn(gesture.pageTurn, Math.abs(dx) / pageWidth);
     }
   });
   scroll.addEventListener('pointerup', function (event) {
@@ -1176,7 +1301,11 @@ VIEWS.reader = function (el, params) {
       var distance = Math.max(44, Math.min(105, scroll.clientWidth * .2));
       var commit = (!selection || selection.isCollapsed) && (Math.abs(dx) >= distance || Math.abs(dx) >= 25 && velocity >= .38);
       content.removeAttribute('data-dragging');
-      return settleSwipe(start.offset, commit ? dx < 0 ? 1 : -1 : 0);
+      var direction = dx < 0 ? 1 : -1;
+      if (start.pageTurn && direction === start.direction) return finishPageTurn(start.pageTurn, commit);
+      if (start.pageTurn) clearTurn(start.pageTurn);
+      if (commit && canTurn(direction)) turn(direction);
+      return;
     }
     if (event.target.closest('button, a') || start.axis || Math.abs(dx) > 9 || Math.abs(dy) > 9 || event.timeStamp - start.time > 450 ||
         selection && !selection.isCollapsed) return;
@@ -1187,16 +1316,17 @@ VIEWS.reader = function (el, params) {
   });
   scroll.addEventListener('pointercancel', function (event) {
     if (!gesture || gesture.id !== event.pointerId) return;
-    var offset = gesture.offset;
+    var state = gesture.pageTurn;
     gesture = null;
-    settleSwipe(offset, 0);
+    content.removeAttribute('data-dragging');
+    if (state) finishPageTurn(state, false);
   });
 
   function background() {
-    if (document.hidden) { flushTurn(); persist(); }
+    if (document.hidden) { gesture = null; flushTurn(); clearMotion(); persist(); }
     syncReading();
   }
-  function motionChanged() { if (!animated()) { flushTurn(); clearMotion(); } }
+  function motionChanged() { if (!animated()) { gesture = null; flushTurn(); clearMotion(); } }
   function appearanceChanged() {
     setTimeout(function () {
       if (disposed) return;

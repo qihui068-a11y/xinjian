@@ -53,6 +53,9 @@ final class UpdateReleaseTest {
             System.out.println("PASS numbered releases with and without the legacy suffix");
         }
         check("v0.9.3", "0.9.3", "0.9.2", "0.9.3");
+        check("v1.0", "1.0", "0.9.13", "1.0");
+        check("v1.0", "1.0", "1.0", null);
+        check("v1.0", "1.0", "1.0.1", null);
         for (String appId : new String[]{"tt.xinjian.cn.dev", "tt.xinjian.cn.dshreader"}) {
             String channel = UpdateRelease.channel(appId);
             UpdateRelease update = UpdateRelease.read(release("v0.9.3", "0.9.3", channel), "0.9.2", channel);

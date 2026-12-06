@@ -87,8 +87,9 @@ async function main() {
     await c.evalJS('(()=>{const f=document.querySelector(".run-terminal"); f.querySelector("input").value="test"; f.requestSubmit();})()');
     await c.until('document.querySelector(".run-status")?.dataset.stage==="failed"',25000);
     await c.click('[data-panel=issues]');
-    assert.ok(await c.evalJS('document.querySelector(".pro-issues").textContent.includes("src/helper.py · 2:1")'));
-    await c.click('.pro-issues button');
+    const issue = '.pro-issues .pro-problem-row';
+    await c.until('document.querySelector(' + js(issue) + ')?.textContent.includes("src/helper.py:2:1")');
+    await c.click(issue);
     await c.until('document.querySelector("[data-caret]").textContent==="2:1"');
     announce('diagnostics',{errorFile:'src/helper.py',line:2,jump:true});
 

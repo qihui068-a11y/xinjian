@@ -3,6 +3,7 @@ import base64
 import io
 import json
 import struct
+import sys
 import zipfile
 import zlib
 from html import escape
@@ -69,5 +70,49 @@ def fixtures():
     }), "invalid": archive({"../reserved.py": "bad"})}
 
 
+def reader_matrix():
+    books = {
+        '编码-UTF8.txt': '第一章 样本\n信笺多编码验证。'.encode('utf-8'),
+        '编码-UTF16.txt': '第一章 样本\n信笺多编码验证。'.encode('utf-16'),
+        '编码-GBK.txt': '第一章 样本\n信笺多编码验证。'.encode('gbk'),
+        '编码-GB18030.txt': '第一章 样本\n信笺多编码验证。𠀀'.encode('gb18030'),
+        '损坏.epub': b'PK\x03\x04broken',
+    }
+    for count, toc in [(1245, 'ncx'), (2200, 'nav'), (3, None)]:
+        manifest, spine, links = [], [], []
+        files = {'mimetype': 'application/epub+zip', 'META-INF/container.xml':
+                 '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'}
+        for chapter in range(1, count + 1):
+            path, title = f'chapter{chapter}.xhtml', f'第{chapter}章 目录样本'
+            manifest.append(f'<item id="ch{chapter}" href="{path}" media-type="application/xhtml+xml"/>')
+            spine.append(f'<itemref idref="ch{chapter}"/>')
+            links.append((title, f'{path}#target'))
+            files[path] = ('<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+                           f'<h1 id="target">{title}</h1><p>正文验收标记 {chapter}</p></body></html>')
+        if toc == 'ncx':
+            manifest.append('<item id="toc" href="book.ncx" media-type="application/x-dtbncx+xml"/>')
+            files['book.ncx'] = '<ncx><navMap>' + ''.join(
+                f'<navPoint><navLabel><text>{title}</text></navLabel><content src="{path}"/></navPoint>'
+                for title, path in links) + '</navMap></ncx>'
+        elif toc == 'nav':
+            manifest.append('<item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>')
+            files['nav.xhtml'] = ('<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol>' + ''.join(
+                f'<li><a href="{path}">{title}</a></li>' for title, path in links) + '</ol></nav></body></html>')
+        else:
+            images = []
+            for image in range(12):
+                path = f'illustration{image}.png'
+                files[path] = tall_png()
+                manifest.append(f'<item id="img{image}" href="{path}" media-type="image/png"/>')
+                images.append(f'<img src="{path}" alt="插图 {image}"/>')
+            files['chapter1.xhtml'] = files['chapter1.xhtml'].replace('</body>', ''.join(images) + '</body>')
+        spine_attribute = ' toc="toc"' if toc == 'ncx' else ''
+        files['book.opf'] = ('<package><metadata><title>目录验收</title></metadata><manifest>' + ''.join(manifest)
+                             + f'</manifest><spine{spine_attribute}>' + ''.join(spine) + '</spine></package>')
+        books[f'目录-{count}.epub'] = archive(files)
+    return books
+
+
 if __name__ == "__main__":
-    print(json.dumps({name: base64.b64encode(data).decode() for name, data in fixtures().items()}))
+    samples = reader_matrix() if '--reader-matrix' in sys.argv else fixtures()
+    print(json.dumps({name: base64.b64encode(data).decode() for name, data in samples.items()}))

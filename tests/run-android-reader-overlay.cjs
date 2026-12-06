@@ -199,7 +199,16 @@ async function main() {
     await tap('[data-act=type]');
     await until("document.querySelector('.reader-type-sheet')");
     await wait(350);
-    await tap('.workspace-sheet-mask', .04, .05);
+    const outside = await run(`(() => {
+      const sheet = document.querySelector('.reader-type-sheet');
+      const mask = sheet.closest('.workspace-sheet-mask');
+      const rect = mask.getBoundingClientRect();
+      const x = (rect.left + rect.right) / 2;
+      const y = (rect.top + parseFloat(getComputedStyle(mask).paddingTop) + sheet.getBoundingClientRect().top) / 2;
+      return document.elementFromPoint(x, y) === mask ? [x, y].map(v => Math.round(v * devicePixelRatio)) : null;
+    })()`);
+    assert.ok(outside, 'An unobstructed point outside the sheet must belong to the mask');
+    at('shell', 'input', 'tap', ...outside.map(String));
     await until("!document.querySelector('.reader-type-sheet')");
     await tap('[data-act=settings]');
     await until("document.querySelector('.reader-settings-sheet')");

@@ -96,6 +96,41 @@
   display: block; position: absolute; top: 0; width: 1px; height: 1px; pointer-events: none;
 }
 .reader-view[data-reader-mode="page"] .reader-frame { padding-block: 10px; }
+.reader-turn {
+  position: absolute; z-index: 8; overflow: hidden; pointer-events: none;
+  background: var(--reader-bg); contain: layout paint;
+}
+.reader-turn-page {
+  position: absolute; margin: 0; overflow: hidden; background: var(--reader-bg);
+  transform-style: preserve-3d; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  will-change: transform; pointer-events: none;
+}
+.reader-turn-under { z-index: 0; }
+.reader-turn-sheet { z-index: 1; }
+.reader-turn-page .reader-status { display: none; }
+.reader-turn-sheet::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 16%; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.34));
+  opacity: calc(var(--turn-t, 0) * .9);
+}
+.reader-turn.next .reader-turn-sheet::after { right: 0; }
+.reader-turn.prev .reader-turn-sheet::after { left: 0; transform: scaleX(-1); }
+.reader-turn-sheet::before {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 4%; pointer-events: none;
+  background: rgba(255,255,255,.12); opacity: calc(var(--turn-t, 0) * .7);
+}
+.reader-turn.next .reader-turn-sheet::before { right: 16%; }
+.reader-turn.prev .reader-turn-sheet::before { left: 16%; }
+.reader-turn-fold {
+  position: absolute; z-index: 2; bottom: 0; width: calc(20% + var(--turn-t, 0) * 24%);
+  height: calc(20% + var(--turn-t, 0) * 24%); pointer-events: none; opacity: 0;
+  background: linear-gradient(135deg, rgba(0,0,0,.42), rgba(255,255,255,.16));
+  clip-path: polygon(0 100%, 100% 100%, 100% 0);
+  box-shadow: -8px -8px 18px rgba(0,0,0,.22);
+}
+.reader-turn.next .reader-turn-fold { right: 0; }
+.reader-turn.prev .reader-turn-fold { left: 0; transform: scaleX(-1); }
+
 .reader-view[data-reader-mode="page"] .reader-content {
   height: var(--reader-column-height, auto); column-count: 1; column-fill: auto;
   column-gap: var(--reader-column-gap, 40px); orphans: 1; widows: 1;

@@ -51,7 +51,10 @@ async function main() {
   const next = () => run(viewport + ".dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
   try {
     await until("typeof Projects !== 'undefined' && Projects.available()");
-    assert.match(at('shell', 'dumpsys', 'package', appId), /versionCode=43\b/);
+    const versionCode = process.env.XJ_TEST_VERSION_CODE || '43';
+    const installed = at('shell', 'dumpsys', 'package', appId);
+    assert.match(versionCode, /^\d+$/);
+    assert.equal(installed.match(/\bversionCode=(\d+)\b/)?.[1], versionCode);
     if (process.env.XJ_LEGACY_SNAPSHOT) {
       const before = JSON.parse(readFileSync(process.env.XJ_LEGACY_SNAPSHOT, 'utf8'));
       const after = await run("(async () => ({exists: await Bridge.exists('xj093-device-reader.txt'), reader: Books.record('xj093-device-reader.txt')}))()");
@@ -206,6 +209,9 @@ async function main() {
     assert.ok(shortcuts.every(item => item[3] === shortcuts[0][3] && item[4] === shortcuts[0][4]));
     screenshot('03-bookshelf.png');
     console.log('PASS toolbar safe-area sizing, current anchor after toolbar/font changes, five themes, and equal bookshelf shortcuts');
+
+    // Current versions use the IDE project flow covered by run-android-ide-storage.
+    if (process.argv.includes('--reader-only')) return;
 
     await click('.shelf-view [data-act=projects]');
     await until("document.querySelector('.projects-view [data-project-list]')");

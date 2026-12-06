@@ -13,7 +13,7 @@ const target = [];
 if (process.env.XJ_ADB_PORT) target.push('-P', process.env.XJ_ADB_PORT);
 if (process.env.XJ_ANDROID_SERIAL) target.push('-s', process.env.XJ_ANDROID_SERIAL);
 const appId = process.env.XJ_TEST_APP || 'tt.xinjian.cn.xj093test';
-assert.match(appId, /^tt\.xinjian\.cn\.(?:xj093test|readerdev|dshreader|dev)$/);
+assert.match(appId, /^tt\.xinjian\.cn\.(?:xj093test|readerdev|dshreader|dev|xj098review|xj10reader)$/);
 const port = Number(process.env.XJ_CDP_PORT || 19492);
 const home = 'xinjian://open?tab=home';
 const at = (...args) => execFileSync(adb, target.concat(args), { encoding: 'utf8', timeout: 15000 }).trim();
