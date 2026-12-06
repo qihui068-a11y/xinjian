@@ -8,7 +8,10 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '../modified/assets/www');
 const context = vm.createContext({TextEncoder, IDEState:{validPath:()=>true},
   RunIO:{stdin:String}, Projects:{basename:value=>value.split('/').pop()}});
-for (const file of ['run-formats.js','ide-project-run.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
+context.window = context;
+for (const file of ['ide-engine/source-syntax.js','run-formats.js','editor-diagnostics.js','ide-project-run.js']) {
+  vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
+}
 const {RunFormats, IDEProjectRun} = context;
 const stdin = '输入：信笺🙂\n';
 const stdout = '你好，XinJian！🙂\n' + stdin;
@@ -54,9 +57,17 @@ async function main() {
   assert.equal(project.payload.codes[0].code,entry);
   assert.equal(project.payload.codes[0].file,'app/Main.java');
   assert.equal(project.payload.codes[1].file,'util/Text.java');
+  await assert.rejects(IDEProjectRun.prepare('example','Wrong.java',[{path:'Wrong.java'}],
+    new Map([['Wrong.java',{text:src('Main')}]]),{mode:'file',stdin}),
+  error => error.issues[0].path === 'Wrong.java' && /Main.java/.test(error.issues[0].message));
   assert.equal(special.code.split('\n').length,src('prog').split('\n').length);
   for (const [payload, type] of [[standalone,'XjLauncher'],[special,'prog'],[nonPublic,'Plain'],[project.payload,'XjLauncher']]) {
     checkLocal(payload,type);
+  }
+  for (const name of ['Main','prog']) {
+    const argsSource = src(name).replace(body, 'if (!args[0].equals("中文 空格") || !args[1].equals("引号\\\"")) throw new Error();' + body);
+    const parsed = context.SourceSyntax.javaInfo(argsSource,name + '.java');
+    checkLocal(RunFormats.payload('java',argsSource,stdin,parsed,['中文 空格','引号"']),name === 'prog' ? 'prog' : 'XjLauncher');
   }
   if (process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify({standalone,special,nonPublic,project:project.payload}));
   console.log('PASS Java launcher, prog.java, package-private class and multi-source. Exact Chinese, emoji, stdin, stdout and stderr.');

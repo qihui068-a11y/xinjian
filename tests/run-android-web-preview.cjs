@@ -56,6 +56,7 @@ async function checkCounter(c, misplaced = false) {
       try {
         const ui = device.device('shell','cat',xml);
         assert.match(ui,/找不到脚本 \/script\.js/);
+        assert.match(ui,/HTTP 404/);
         assert.match(ui,/工程内找到 src\/script\.js/);
       } finally { device.device('shell','rm','-f',xml); }
     } finally {

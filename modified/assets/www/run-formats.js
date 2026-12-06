@@ -25,11 +25,11 @@ var RunFormats = (function () {
       function (value) { return value.replace(/[^\r\n]/g, ' '); });
   }
 
-  function javaInline(source, tokens) {
+  function javaInline(source, tokens, argumentSetup) {
     var start = /\bvoid\s+main\s*\([^)]*\)\s*(?:throws\s+[\w$.\s,]+)?\{/.exec(tokens || javaTokens(source));
     if (!start) return source;
     var at = start.index + start[0].length;
-    return source.slice(0, at) + ' ' + javaStreams + ' ' + source.slice(at);
+    return source.slice(0, at) + ' ' + javaStreams + ' ' + (argumentSetup || '') + source.slice(at);
   }
 
   // 工程没有 BF 执行规范，兼容模式只编译 C 风格代码、标准库头和嵌套注释。
@@ -73,7 +73,7 @@ var RunFormats = (function () {
     return '';
   }
 
-  function payload(ext, source, stdin) {
+  function payload(ext, source, stdin, parsed, args = []) {
     var out = { compiler: compilers[ext].compiler, code: source, stdin: stdin, save: false };
     if (ext === 'bf' || ext === 'bfh') {
       out.code = bfSource(source);
@@ -87,6 +87,30 @@ var RunFormats = (function () {
     if (ext !== 'java') return out;
     // 服务固定编译 prog.java。按 public 类型名提交附加源文件，保留原文和行号。
     var tokens = javaTokens(source);
+    if (parsed) {
+      var primary = parsed.entries.find(function (item) { return item.public; });
+      var entry = parsed.entries.find(function (item) { return item.hasMain; }) || primary || parsed.entries[0];
+      var invocation = args.length ? 'new String[]{' + args.map(value => JSON.stringify(value)).join(',') + '}' : 'args';
+      if (args.length && !entry?.parameter) throw new Error('Java 入口需声明 main(String[] args) 才能接收程序参数。');
+      if (!entry || !parsed.packageName && (!primary || primary.name === 'prog')) {
+        out.code = javaInline(source,tokens,args.length ? entry.parameter + '=' + invocation + '; ' : '');
+        return out;
+      }
+      var name = (parsed.packageName ? parsed.packageName + '.' : '') + entry.name;
+      var filename = (parsed.packageName ? parsed.packageName.replace(/\./g,'/') + '/' : '') + (primary || entry).name + '.java';
+      var launch = entry.name === 'XjLauncher' ? 'XjStart' : 'XjLauncher';
+      out.codes = [{file:filename,code:source}];
+      if (entry.public) {
+        out.code = 'class ' + launch + ' {public static void main(String[] args) throws Throwable { ' +
+          javaStreams + ' ' + name + '.main(' + invocation + '); }}';
+      } else {
+        out.code = 'class ' + launch + ' {public static void main(String[] args) throws Throwable { ' + javaStreams +
+          ' var method = Class.forName(' + JSON.stringify(name) + ').getDeclaredMethod("main", String[].class);' +
+          ' method.setAccessible(true); try { method.invoke(null, (Object) ' + invocation + '); }' +
+          ' catch (java.lang.reflect.InvocationTargetException error) { throw error.getCause(); } }}';
+      }
+      return out;
+    }
     var type = /\bpublic\s+(?:(?:final|abstract|strictfp|sealed|non-sealed|static)\s+)*(?:class|interface|record|enum)\s+([\w$\u0080-\uFFFF]+)/.exec(tokens);
     var pkg = /\bpackage\s+([\w$\u0080-\uFFFF]+(?:\s*\.\s*[\w$\u0080-\uFFFF]+)*)\s*;/.exec(tokens);
     var prefix = pkg ? pkg[1].replace(/\s/g, '') + '.' : '';
@@ -122,5 +146,9 @@ var RunFormats = (function () {
     if (error) throw new Error(error.textContent.trim());
     return 'XML 格式正确 · 根元素 ' + doc.documentElement.nodeName;
   }
-  return { compilers: compilers, label: label, payload: payload, javaInline: javaInline, jsonSource: jsonSource, validate: validate };
+  function containerFailure(detail) {
+    return /OCI runtime (?:error|create failed)|crun:\s*clone:\s*Resource temporarily unavailable|failed to (?:create|start) (?:the )?container(?: task| process)/i.test(String(detail || ''));
+  }
+  return {compilers:compilers,label:label,payload:payload,javaInline:javaInline,jsonSource:jsonSource,
+    validate:validate,containerFailure:containerFailure};
 })();

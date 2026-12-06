@@ -53,6 +53,18 @@
 .pro-empty { margin: auto; padding: 16px; color: var(--fg-2); font-size: 14px; text-align: center; }
 .pro-light-editor { display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); }
 .pro-code-marks { position: absolute; grid-area: 1 / 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pro-diagnostic-gutter { position: absolute; grid-area: 1 / 1; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.pro-ide .pro-diagnostic-dot { position: absolute; left: 2px; width: 14px; height: 12px; pointer-events: auto; color: #dc434b; }
+.pro-diagnostic-dot::before { content: ''; display: block; margin: auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pro-ide .pro-diagnostic-dot.warning, .pro-ide .pro-problem-count.warning, .pro-problem-row.warning strong { color: #bd7000; }
+.pro-ide .pro-problem-count, .pro-problem-row.error strong { color: #dc434b; }
+.pro-problem-count { position: absolute; top: 5px; right: 7px; z-index: 2; background: var(--group);
+  border: 1px solid var(--sep); border-radius: 8px; padding: 4px 8px; font-size: 12px; }
+.pro-tab-problems { color: #dc434b; font-size: 10px; flex: none; }
+.pro-tab-problems.warning { color: #bd7000; }
+.pro-ide .pro-issues .pro-problem-row { width: 100%; display: grid; grid-template-columns: auto 1fr;
+  gap: 4px 8px; margin: 0; border: 0; border-bottom: 1px solid var(--sep); background: none; text-align: left; }
+.pro-problem-row span:last-child { grid-column: 2; overflow-wrap: anywhere; }
 .pro-light-editor pre, .pro-light-editor textarea, .pro-line-numbers {
   font: var(--pro-code-size, 15px) / var(--pro-code-height, 1.55) var(--pro-code-font, monospace);
   padding: 9px 10px; margin: 0; border: 0; border-radius: 0; white-space: pre;

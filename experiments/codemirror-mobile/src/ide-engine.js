@@ -208,8 +208,8 @@ function mount(host, file, notify, settings) {
     const markers = prefs.diagnostics ? issues.filter(issue => issue.line > 0 && issue.line <= state.doc.lines).map(issue => {
       const line = state.doc.line(issue.line);
       const leading = /^\s*/.exec(line.text)[0].length;
-      const start = Math.min(line.to, line.from + (issue.column ? issue.column - 1 : leading));
-      return {from: start, to: issue.column ? Math.min(line.to, start + 1) : line.to,
+      const start = issue.from ?? Math.min(line.to, line.from + (issue.column ? issue.column - 1 : leading));
+      return {from: start, to: Math.min(state.doc.length,issue.to ?? Math.max(start,issue.column ? start + 1 : line.to)),
         severity: issue.severity === 'warning' ? 'warning' : 'error', message: issue.message};
     }) : [];
     if (markers.length || diagnosticCount(state)) view.dispatch(setDiagnostics(state, markers));

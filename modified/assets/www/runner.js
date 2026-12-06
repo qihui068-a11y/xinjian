@@ -114,7 +114,7 @@ var CodeRunner = (function () {
     actions.querySelector('.run-clear').onclick = function () { if (outputView) outputView.clear(); };
     rerun.onclick = function () { if (repeat) repeat(); };
     if (latest) latest.onclick = function () { if (outputView) outputView.scrollEnd(); };
-    function remoteForm(readSource, ext, project) {
+    function remoteForm(readSource, ext, project, filename) {
       var python = PythonRun.supported(ext);
       setStatus(RunFormats.compilers[ext].name);
       body.innerHTML = '<div class="run-online">' +
@@ -130,12 +130,13 @@ var CodeRunner = (function () {
       if (project) {
         var scope = document.createElement('p');
         scope.className = 'run-hint';
-        scope.textContent = '将发送到 wandbox.org 的源文件：' + project.names.map(item => item[1]).join('、');
+        scope.textContent = '将发送到 wandbox.org 的源文件：' + project.names.map(item => item[1]).join('、') +
+          (project.argCount ? '，以及 ' + project.argCount + ' 项程序参数。' : '');
         body.querySelector('.run-online').insertBefore(scope, body.querySelector('.run-submit-row'));
       } else {
         if (python) addPythonOption(input, readSource);
         else if (ext === 'c' || /^(cpp|cxx|cc|c\+\+)$/.test(ext)) addCOption(input, readSource, ext === 'c' ? 'c' : 'cpp');
-        if (InteractiveRun.supported(ext)) addInteractiveOption(input, readSource, ext);
+        if (InteractiveRun.supported(ext)) addInteractiveOption(input, readSource, ext, filename);
       }
       submit.onclick = async function () {
         var current = generation;
@@ -148,31 +149,46 @@ var CodeRunner = (function () {
             await project.ensureFresh();
             if (generation !== current) return;
             data = Object.assign({}, project.payload, {stdin:RunIO.stdin(lastInput)});
-          } else data = RunFormats.payload(ext, source, RunIO.stdin(lastInput));
+          } else {
+            var parsed;
+            if (ext === 'java') {
+              submit.disabled = true;
+              parsed = await EditorDiagnostics.checkJava(filename || 'prog.java',source);
+              if (generation !== current) return;
+            }
+            data = RunFormats.payload(ext, source, RunIO.stdin(lastInput),parsed);
+          }
         }
         catch (e) {
           if (generation !== current) return;
+          if (e.issue && onIssue) onIssue(e.issue,source);
           submit.disabled = false;
-          if (submitError) body.querySelector('pre').remove();
+          if (submitError) body.querySelector('pre')?.remove();
           submitError = RunIO.output(body);
           submitError.emit({ kind: 'stderr', text: e.message });
           setStatus('无法提交', 'failed');
           return;
         }
+        if (!project) repeat = function () { start(readSource,filename,ext); };
         showOutput();
-        function result(label, message, ok) {
+        function result(label, message, ok, failure) {
           if (generation !== current) return;
           stop();
           setStatus(label, ok ? 'success' : 'failed');
+          if (failure) panel.dataset.failure = failure;
+          else delete panel.dataset.failure;
           if (message) outputView.emit({ kind: 'stderr', text: message });
+          if (failure && onIssue && /^(oci|service|network|timeout)$/.test(failure)) {
+            onIssue({message:label + (message ? '\n' + message : ''),kind:failure},source);
+          }
         }
         try {
           var xhr = request = new XMLHttpRequest();
           xhr.open('POST', 'https://wandbox.org/api/compile.json', true);
           xhr.setRequestHeader('Content-Type', 'application/json');
           xhr.timeout = 60000;
-          xhr.onerror = function () { result('连接失败', '请检查网络或稍后重试。'); };
-          xhr.ontimeout = function () { result('等待超时', '编译服务未在 60 秒内返回结果。'); };
+          xhr.onerror = function () { result('连接失败', '请检查网络或稍后重试。',false,'network'); };
+          xhr.ontimeout = function () { result('等待超时', '编译服务未在 60 秒内返回结果。',false,'timeout'); };
           xhr.onprogress = function (event) {
             if (event.loaded > 1024 * 1024) result('输出超过上限', '编译服务的响应超过 1 MB，已结束等待。');
           };
@@ -180,23 +196,44 @@ var CodeRunner = (function () {
             if (generation !== current) return;
             request = null;
             if (xhr.status !== 200) {
-              result('编译服务不可用', 'HTTP ' + xhr.status);
+              const detail = xhr.responseText.slice(0,2400);
+              const oci = RunFormats.containerFailure(detail);
+              result(oci && ext === 'java' ? '远程 Java 运行服务暂时不可用，请稍后重试。' : '编译服务不可用',
+                'HTTP ' + xhr.status + (detail ? '\n' + detail : ''),false,oci ? 'oci' : 'service');
               return;
             }
             try {
               if (xhr.responseText.length > 1024 * 1024) throw new Error('输出超过 1 MB');
-              var r = JSON.parse(xhr.responseText);
+              var r;
+              try { r = JSON.parse(xhr.responseText); }
+              catch (error) {
+                if (!RunFormats.containerFailure(xhr.responseText)) throw error;
+                r = {error:xhr.responseText};
+              }
+              const launchFailed = r.status == null || String(r.status) === '126' &&
+                !r.compiler_output && !r.program_output;
+              const infrastructure = [r.error,r.message,launchFailed ? r.compiler_error : '',
+                launchFailed ? r.program_error : ''].find(RunFormats.containerFailure);
+              if (infrastructure) {
+                result(ext === 'java' ? '远程 Java 运行服务暂时不可用，请稍后重试。' : '远程运行环境暂时不可用',
+                  String(infrastructure).slice(0,2400),false,'oci');
+                return;
+              }
               if (r.status == null && !r.signal) throw new Error('服务响应缺少退出状态');
               var ok = String(r.status) === '0' && !r.signal;
               var filenames = data.codes ? data.codes.map(function (file) { return file.file; }) :
                 ext === 'java' ? ['prog.java'] : ext === 'cs' ? ['prog.cs'] : ext === 'c' ? ['prog.c'] :
                 /^(?:cpp|cxx|cc|c\+\+)$/.test(ext) ? ['prog.cc', 'prog.cpp', 'prog.cxx'] : [];
               var issue = !ok && EditorDiagnostics.compilerIssue(r.compiler_error || r.compiler_message, filenames);
-              if (!ok && project) {
+              if (project) {
+                const issues = [];
                 for (const [remotePath, localPath] of project.names) {
-                  const located = EditorDiagnostics.compilerIssue(r.compiler_error || r.compiler_message, [remotePath]);
-                  if (located) { issue = Object.assign({path:localPath}, located); break; }
+                  for (const located of EditorDiagnostics.compilerIssues(r.compiler_error || r.compiler_message, [remotePath])) {
+                    issues.push({path:localPath,...located});
+                  }
                 }
+                const first = issues.find(item => item.severity === 'error') || issues[0];
+                if (first) issue = {...first,issues};
               }
               if (!ok && python) {
                 issue = EditorDiagnostics.runtimeIssue(r.program_error, 'prog.py') ||
@@ -216,11 +253,15 @@ var CodeRunner = (function () {
                 logged = true;
               });
               var detail = r.signal ? (logged ? '\n' : '') + r.signal : (!ok && !logged ? '退出状态 ' + r.status : '');
-              result(ok ? (ext === 'bfh' ? '头文件编译通过' : '运行完成') : '编译或运行出错', detail, ok);
+              const failedStage = issue?.line && issue.severity !== 'warning' ||
+                r.compiler_error && !(r.program_output || r.program_error || r.program_message) ? 'compile' : 'runtime';
+              const label = ok ? (ext === 'bfh' ? '头文件编译通过' : '运行完成') :
+                ext === 'java' ? (failedStage === 'compile' ? 'Java 编译失败' : 'Java 程序运行出错') : '编译或运行出错';
+              result(label, detail, ok,ok ? '' : failedStage);
               if (!ok && python && /EOFError/.test(xhr.responseText)) {
                 outputView.emit({ kind: 'stderr', text: '\n请补充标准输入，或选「本地运行」逐行输入。' });
               }
-            } catch (e) { result('服务响应异常', e.message); }
+            } catch (e) { result('服务响应异常', e.message,false,'service'); }
           };
           setStop('取消等待');
           setStatus('正在等待编译结果…', 'compiling');
@@ -336,7 +377,7 @@ var CodeRunner = (function () {
       if (eof) input.focus();
     }
 
-    function addInteractiveOption(input, readSource, ext) {
+    function addInteractiveOption(input, readSource, ext, filename) {
       var options = document.createElement('details');
       options.className = 'run-interactive-options';
       options.innerHTML = '<summary>在线交互</summary>' +
@@ -354,7 +395,17 @@ var CodeRunner = (function () {
         } catch (error) { setStatus(error.message, 'failed'); return; }
         try { localStorage.setItem('xj-interactive-service', endpoint); } catch (_) {}
         lastInput = stdin;
-        repeat = function () { startInteractive({ source: readSource(), ext: ext, endpoint: endpoint, stdin: stdin }); };
+        repeat = async function () {
+          const source = readSource(), current = generation;
+          try {
+            if (ext === 'java') await EditorDiagnostics.checkJava(filename || 'Main.java',source);
+            if (generation === current) startInteractive({source,ext,endpoint,stdin});
+          } catch (error) {
+            if (generation !== current) return;
+            if (error.issue && onIssue) onIssue(error.issue,source);
+            setStatus(error.message,'failed');
+          }
+        };
         repeat();
       };
     }
@@ -363,6 +414,7 @@ var CodeRunner = (function () {
       stop();
       showOutput();
       delete panel.dataset.stdinMode;
+      delete panel.dataset.failure;
       var current = generation;
       setStatus('正在连接…', 'initializing');
       setStop('取消等待');
@@ -451,6 +503,7 @@ var CodeRunner = (function () {
       outputView = repeat = null;
       actions.hidden = true;
       delete panel.dataset.stdinMode;
+      delete panel.dataset.failure;
       body.textContent = '';
       setVisible(false);
       setStatus('');
@@ -458,7 +511,7 @@ var CodeRunner = (function () {
     function start(readSource, name, ext) {
       close();
       setVisible(true);
-      if (RunFormats.compilers[ext]) return remoteForm(readSource, ext);
+      if (RunFormats.compilers[ext]) return remoteForm(readSource, ext, null, name);
       var source = readSource();
       if (RunFormats.label(ext) !== '运行') {
         localResult(source, ext);

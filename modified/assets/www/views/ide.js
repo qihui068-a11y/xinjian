@@ -40,7 +40,7 @@ VIEWS.ide = function (el, params) {
     '<label class="pro-search">' + svg('search') + '<input aria-label="搜索工程文件" type="search" placeholder="搜索文件"></label>' +
     '<div class="pro-batch" hidden><button data-ide="batch-open">打开所选</button><button data-ide="batch-copy">复制相对路径</button></div>' +
     '<div class="pro-files"></div></aside>' +
-    '<div class="pro-edit-column"><div class="pro-editor"></div><p class="pro-empty" role="status">正在打开工程…</p></div></div>' +
+    '<div class="pro-edit-column"><div class="pro-editor"></div><button type="button" class="pro-problem-count" data-ide="problems" hidden></button><p class="pro-empty" role="status">正在打开工程…</p></div></div>' +
     '<section class="pro-bottom"><div class="pro-resize" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="调整运行面板高度"></div>' +
     '<div class="pro-panels" role="tablist" aria-label="运行面板">' +
     ['terminal:终端','issues:问题','output:输出','fuo:FUO'].map(function (item) {
@@ -67,13 +67,14 @@ VIEWS.ide = function (el, params) {
   const imeOpen = () => document.documentElement.classList.contains('editor-ime-visible');
   let resizeGesture = null, panelScroll = null;
   const model = IDEState.project(id, refresh);
+  const liveDiagnostics = EditorDiagnostics.workspace(problemsChanged,
+    () => info?.nodes.filter(node => !node.directory).map(node => node.path));
   const runner = CodeRunner.attach(run, function (visible) {
     if (visible) showPanel(runTab === 'output' ? 'output' : 'terminal');
     else updatePanel();
   }, get('[data-ide=stop]'), function (issue) {
     runIssue = issue;
-    renderIssue();
-    showDiagnostics();
+    problemsChanged();
   }, function (running) {
     get('[data-ide=run]').disabled = running;
   });
@@ -85,11 +86,53 @@ VIEWS.ide = function (el, params) {
   el.style.setProperty('--pro-terminal-size', settings.terminalSize + 'px');
   let layoutTimer = 0;
 
+  function diagnosticsFor(path) {
+    if (!settings.diagnostics) return [];
+    const result = liveDiagnostics.items(path).slice();
+    const file = model.files.get(path);
+    if ((diagnosticEpochs.get(path) ?? 0) !== (file?.epoch ?? 0)) return result;
+    for (const issue of runIssue?.issues || (runIssue ? [runIssue] : [])) {
+      if (!issue.line || (issue.path || diagnosticEntry) !== path) continue;
+      const normalized = file ? EditorDiagnostics.span(file.text,{...issue,from:undefined,to:undefined}) : issue;
+      if (!result.some(item => item.line === normalized.line && item.severity === normalized.severity &&
+          (item.message === normalized.message || item.message.includes(normalized.message)))) result.push(normalized);
+    }
+    return result;
+  }
+  function problemLabel(items) {
+    const errors = items.filter(item => item.severity !== 'warning').length;
+    const warnings = items.length - errors;
+    return [errors ? errors + ' 错误' : '',warnings ? warnings + ' 警告' : ''].filter(Boolean).join(' · ');
+  }
+  function problemBadge(path) {
+    const row = tabRows.get(path);
+    if (!row) return;
+    const items = diagnosticsFor(path);
+    const badge = row.querySelector('.pro-tab-problems');
+    badge.hidden = !items.length;
+    badge.textContent = items.length || '';
+    badge.classList.toggle('warning',items.every(item => item.severity === 'warning'));
+    row.setAttribute('aria-label',path + (items.length ? ' · ' + problemLabel(items) : ''));
+  }
+  function problemsChanged(path) {
+    if (dead) return;
+    if (path) problemBadge(path);
+    else for (const tab of tabs) problemBadge(tab);
+    if (!path || path === active?.path) showDiagnostics();
+    renderIssue();
+  }
   function showDiagnostics() {
-    if (!adapter?.setDiagnostics || !active || adapter.isComposing()) return;
-    const matches = runIssue && (runIssue.path || diagnosticEntry) === active.path &&
-      (!diagnosticEpochs.has(active.path) || diagnosticEpochs.get(active.path) === active.epoch);
-    adapter.setDiagnostics(matches ? [runIssue] : []);
+    const items = active ? diagnosticsFor(active.path) : [];
+    const count = get('.pro-problem-count');
+    count.hidden = !items.length;
+    count.textContent = problemLabel(items);
+    count.classList.toggle('warning',items.every(item => item.severity === 'warning'));
+    if (!adapter?.setDiagnostics || adapter.isComposing()) return;
+    adapter.setDiagnostics(items,async (issue,button) => {
+      const file = active;
+      const choice = await popover([{label:issue.message,value:'problem'}],button);
+      if (choice && active === file) gotoLine(issue.line,issue.column,true,false);
+    });
   }
 
   function refreshGitLines() {
@@ -168,6 +211,10 @@ VIEWS.ide = function (el, params) {
           for (const file of model.files.values()) clearJobs(file);
           await model.saveAll();
         }
+        if (rewrites) {
+          ++pendingRun;
+          runner.close();
+        }
       },
       async reload() {
         const current = active?.path;
@@ -178,6 +225,8 @@ VIEWS.ide = function (el, params) {
           clearJobs(file);
         }
         ++ticket;
+        liveDiagnostics.reset();
+        runIssue = null;
         adapter?.destroy();
         adapter = active = null;
         model.files.clear();
@@ -290,12 +339,13 @@ VIEWS.ide = function (el, params) {
       save: autosave && settings.autosave ? setTimeout(function () { model.save(file, false).catch(failSave); }, 950) : 0
     };
     jobs.set(file, job);
+    liveDiagnostics.schedule(file,file === active);
+    queueMicrotask(() => problemsChanged(file.path));
     saveLayoutSoon();
   }
   function afterEdit(finished) {
     if (!applying && finished && capture(false)) {
       changeFile(active, true);
-      if (runIssue) queueMicrotask(showDiagnostics);
     }
   }
 
@@ -308,11 +358,13 @@ VIEWS.ide = function (el, params) {
         '<button type="button" role="tab" aria-selected="' + (file === active) + '" class="' +
         (file && model.isDirty(file) ? 'is-dirty' : '') + '" data-tab-open="' + esc(path) + '" title="' + esc(path) +
         '" aria-label="' + esc(path) + '">' +
-        fileIcon(name) + '<span>' + esc(file === active ? path : name) + '</span>' + gitMark(path, false) + '</button>' +
+        fileIcon(name) + '<span>' + esc(file === active ? path : name) + '</span>' + gitMark(path, false) +
+        '<span class="pro-tab-problems" aria-hidden="true" hidden></span></button>' +
         '<button type="button" data-tab-close="' + esc(path) + '" aria-label="关闭 ' + esc(name) + '">×</button></div>';
     }).join('');
     tabRows.clear();
     for (const row of tabbar.querySelectorAll('[data-tab-open]')) tabRows.set(row.dataset.tabOpen, row);
+    for (const path of tabs) problemBadge(path);
     tabbar.scrollLeft = scroll;
     const selected = active && tabRows.get(active.path);
     if (selected) {
@@ -380,7 +432,17 @@ VIEWS.ide = function (el, params) {
   async function reload() {
     const result = await Projects.request('tree', id);
     if (dead) return;
+    const previous = info;
     info = result;
+    if (previous) {
+      const paths = new Set(info.nodes.filter(node => !node.directory).map(node => node.path));
+      for (const path of liveDiagnostics.paths()) if (!paths.has(path) || /\.html?$/i.test(path)) {
+        liveDiagnostics.clear(path);
+        const file = model.files.get(path);
+        if (paths.has(path) && file) queueMicrotask(() => liveDiagnostics.schedule(file,file === active));
+      }
+      problemsChanged();
+    }
     get('.pro-title strong').textContent = info.name;
     get('.pro-title small').textContent = [gitState?.initialized ? gitState.branch : '',
       info.entry ? '入口 ' + info.entry : '未设置入口'].filter(Boolean).join(' · ');
@@ -457,7 +519,8 @@ VIEWS.ide = function (el, params) {
       renderTree();
       renderSymbols();
       refresh(active);
-      showDiagnostics();
+      liveDiagnostics.schedule(active,true);
+      problemsChanged();
       refreshGitLines();
       layout();
       if (file.conflict) toast('检测到磁盘内容变化，已保留恢复的草稿');
@@ -492,6 +555,8 @@ VIEWS.ide = function (el, params) {
     }
     if (file) {
       clearJobs(file);
+      liveDiagnostics.clear(path);
+      diagnosticEpochs.set(path,-1);
       await model.drop(file);
     }
     const index = tabs.indexOf(path);
@@ -504,7 +569,7 @@ VIEWS.ide = function (el, params) {
       if (tabs.length) await openFile(tabs[Math.min(index, tabs.length - 1)]);
       else { empty.textContent = '从资源管理器打开文件'; empty.hidden = false; }
     }
-    renderTabs(); renderTree(); renderSymbols(); refresh(active); layout();
+    renderTabs(); renderTree(); renderSymbols(); refresh(active); problemsChanged(); layout();
     return true;
   }
 
@@ -590,9 +655,12 @@ VIEWS.ide = function (el, params) {
     for (const file of [...model.files.values()]) {
       if (!includes(file.path)) continue;
       clearJobs(file);
+      liveDiagnostics.clear(file.path);
       if (to) await model.rename(file, to + file.path.slice(from.length));
       else await model.drop(file);
+      if (to) liveDiagnostics.schedule(file,false);
     }
+    if (includes(runIssue?.path || diagnosticEntry || '') || runIssue?.issues?.some(issue => includes(issue.path || ''))) runIssue = null;
     for (let i = tabs.length - 1; i >= 0; i--) {
       if (!includes(tabs[i])) continue;
       const path = tabs[i];
@@ -611,7 +679,7 @@ VIEWS.ide = function (el, params) {
       if (next) await openFile(next);
       else { empty.textContent = '从资源管理器打开文件'; empty.hidden = false; }
     }
-    renderTabs(); renderSymbols(); refresh(active); layout();
+    renderTabs(); renderSymbols(); refresh(active); problemsChanged(); layout();
   }
 
   let importFolder = '';
@@ -663,7 +731,31 @@ VIEWS.ide = function (el, params) {
   function renderIssue() {
     const area = get('.pro-issues');
     area.replaceChildren();
-    if (!runIssue) { area.textContent = '暂无运行诊断'; return; }
+    const paths = new Set([...liveDiagnostics.paths(), ...tabs, ...((runIssue?.issues || []).map(issue => issue.path)),
+      runIssue?.path || diagnosticEntry]);
+    let count = 0;
+    for (const path of paths) {
+      if (!path || !info?.nodes.some(node => node.path === path)) continue;
+      for (const issue of diagnosticsFor(path)) {
+        count++;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pro-problem-row ' + (issue.severity === 'warning' ? 'warning' : 'error');
+        const level = document.createElement('strong'), location = document.createElement('span'), message = document.createElement('span');
+        level.textContent = issue.severity === 'warning' ? '警告' : '错误';
+        location.textContent = path + ':' + issue.line + ':' + (issue.column || 1);
+        message.textContent = issue.message;
+        button.append(level,location,message);
+        button.onclick = async () => { if (await openFile(path)) gotoLine(issue.line,issue.column,true,false); };
+        area.append(button);
+      }
+    }
+    const runPath = runIssue?.path || diagnosticEntry;
+    const currentRun = runIssue && (!runIssue.line || (diagnosticEpochs.get(runPath) ?? 0) === (model.files.get(runPath)?.epoch ?? 0));
+    if (!currentRun || count && runIssue.line) {
+      if (!count) area.textContent = settings.diagnostics ? '暂无问题' : '已关闭编辑器诊断';
+      return;
+    }
     const issue = runIssue;
     const location = issue.line ? [issue.line, issue.column].filter(Boolean).join(':') : '';
     const details = [
@@ -733,6 +825,11 @@ VIEWS.ide = function (el, params) {
         capture(true);
       }
       refresh(active);
+      for (const edit of changes) {
+        liveDiagnostics.clear(edit.file.path);
+        liveDiagnostics.schedule(edit.file,edit.file === active);
+      }
+      problemsChanged();
     } finally {
       if (!dead && editor === adapter && editor) editor.setReadOnly(false);
       applying = false;
@@ -744,14 +841,22 @@ VIEWS.ide = function (el, params) {
     runIssue = null;
     diagnosticEntry = config.mode === 'file' ? active?.path : info.entry;
     diagnosticEpochs = new Map([...model.files].map(([path,file]) => [path,file.epoch]));
-    showDiagnostics();
-    renderIssue();
+    problemsChanged();
     const generation = ++pendingRun;
     const entry = config.mode === 'file' ? active && active.path : info.entry;
     if (!entry) return toast(config.mode === 'file' ? '请先打开文件' : '请先设置工程入口');
     showPanel('terminal');
     const selection = () => generation === pendingRun && !dead;
-    const job = await IDEProjectRun.prepare(id, entry, info.nodes, model.files, config);
+    let job;
+    try { job = await IDEProjectRun.prepare(id, entry, info.nodes, model.files, config); }
+    catch (error) {
+      if (!selection()) return;
+      if (!error.issues) throw error;
+      runIssue = {...error.issues[0],issues:error.issues};
+      showPanel('issues');
+      problemsChanged();
+      return toast('Java 本地检查发现问题');
+    }
     if (!selection()) return;
     if (job.kind === 'preview') {
       await model.saveAll();
@@ -765,7 +870,8 @@ VIEWS.ide = function (el, params) {
         if (adapter && adapter.isComposing()) throw new Error('请先完成输入并重新确认运行范围。');
         capture(false);
         await reload();
-        if (dead || !info || info.entry !== entry || config.mode === 'file') throw new Error('工程入口已变化，请重新运行。');
+        if (dead || !info || (config.mode === 'file' ? active?.path : info.entry) !== entry ||
+            (config.mode === 'file') !== job.singleFile) throw new Error('运行范围已变化，请重新运行。');
         const check = await IDEProjectRun.prepare(id, entry, info.nodes, model.files, config);
         if (JSON.stringify(check.payload) !== JSON.stringify(job.payload) ||
             JSON.stringify(check.names) !== JSON.stringify(job.names)) throw new Error('代码或发送范围已变化，请重新运行后确认。');
@@ -888,7 +994,7 @@ VIEWS.ide = function (el, params) {
       field(form, '运行方式', 'mode', config.mode, [['project','运行整个工程'],['file','运行当前文件']]);
       field(form, '工程入口', 'entry', info.entry, [['','未设置']].concat(info.nodes.filter(node => !node.directory).map(node => [node.path,node.path])));
       field(form, 'Python 工作目录', 'cwd', config.cwd, [['','工程根目录']].concat(info.nodes.filter(node => node.directory).map(node => [node.path,node.path])));
-      field(form, 'Python／C 与 C++ 参数（每行一个）', 'args', (config.args || []).join('\n'));
+      field(form, 'Python／Java／C 与 C++ 参数（每行一个）', 'args', (config.args || []).join('\n'));
       form.querySelector('[name=args]').replaceWith(Object.assign(document.createElement('textarea'), {name:'args', value:(config.args || []).join('\n')}));
       field(form, '预填标准输入', 'stdin', config.stdin);
       field(form, '本地 Python／C 与 C++ 输入方式', 'interactive', config.interactive ? 'live' : 'batch',
@@ -958,7 +1064,7 @@ VIEWS.ide = function (el, params) {
       if (adapter && adapter.kind !== previous) toast('已保留当前内容和选区，撤销历史按内核保留');
     } else if (adapter) {
       adapter.configure(settings);
-      showDiagnostics();
+      problemsChanged();
       refreshGitLines();
     }
     keyboard();
@@ -1222,6 +1328,10 @@ VIEWS.ide = function (el, params) {
         case 'file': case 'folder': return info && createItem(button.dataset.ide, '');
         case 'settings': return editorSettings();
         case 'collapse': return setPanelOpen(panel.hidden);
+        case 'problems':
+          if (imeOpen()) adapter?.blur();
+          runTab = 'issues';
+          return setPanelOpen(true);
       }
     };
     action().catch(reportError);
@@ -1418,6 +1528,7 @@ VIEWS.ide = function (el, params) {
     clearTimeout(gitLineTimer);
     updates.abort();
     keyboardWatcher.disconnect();
+    liveDiagnostics.destroy();
     runner.close();
     fuo.destroy();
     if (adapter) adapter.destroy();

@@ -181,7 +181,7 @@ final class ProjectPreview {
         }
         String hint = match == null ? "请检查 script 的 src 和文件名大小写。"
                 : "工程内找到 " + shortLine(match) + "，请按 HTML 文件所在目录修改 src。";
-        return "找不到脚本 " + shortLine(path) + "\n" + hint + "\n点按关闭";
+        return "找不到脚本 " + shortLine(path) + "（HTTP 404）\n" + hint + "\n点按关闭";
     }
 
     private boolean local(Uri url) {

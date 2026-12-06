@@ -10,6 +10,11 @@ await build({
   outfile: fileURLToPath(new URL('codemirror.js', output)), bundle: true,
   target: 'chrome110', format: 'iife', minify: true, legalComments: 'eof'
 });
+await build({
+  absWorkingDir: fileURLToPath(lab), entryPoints: ['src/source-syntax.js'],
+  outfile: fileURLToPath(new URL('source-syntax.js', output)), bundle: true,
+  target: 'chrome110', format: 'iife', globalName: 'SourceSyntax', minify: true, legalComments: 'eof'
+});
 const lock = JSON.parse(await readFile(new URL('package-lock.json', lab), 'utf8'));
 const notices = await Promise.all(Object.entries(lock.packages).filter(([path, pkg]) => path && !pkg.dev).map(async ([path, pkg]) => {
   const license = await readFile(new URL(path + '/LICENSE', lab), 'utf8');

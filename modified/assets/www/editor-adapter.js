@@ -25,14 +25,17 @@ var EditorAdapter = (function () {
     pane.className = 'pro-light-editor';
     pane.innerHTML = '<div class="pro-line-numbers" aria-hidden="true"></div><canvas class="pro-code-marks" aria-hidden="true"></canvas><pre aria-hidden="true"></pre>' +
       '<textarea aria-label="工程代码编辑区" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>' +
+      '<div class="pro-diagnostic-gutter"></div>' +
       '<div class="editor-completion pro-completion" role="listbox" aria-label="代码补全" hidden></div>';
     const input = pane.querySelector('textarea');
     const highlight = pane.querySelector('pre');
     const numbers = pane.querySelector('.pro-line-numbers');
     const marks = pane.querySelector('.pro-code-marks');
+    const gutter = pane.querySelector('.pro-diagnostic-gutter');
     const completion = EditorCompletion.attach(input, pane.querySelector('.pro-completion'), write, saved.completionProject);
     let language = saved.language, text = saved.text, composing = false, compositionStart = null;
     let frame = 0, draw = true, readonly = false, issue = -1, rows = [], opaque = [];
+    let diagnostics = [], announce;
     const undo = saved.undo || [], redo = saved.redo || [];
 
     function selection() {
@@ -53,6 +56,7 @@ var EditorAdapter = (function () {
     function decorate() {
       const visible = rows.length && !pane.classList.contains('pro-code-plain');
       marks.hidden = !visible;
+      gutter.replaceChildren();
       if (!visible) return;
       const {width, height} = marks.getBoundingClientRect();
       if (!width || !height) return;
@@ -95,6 +99,45 @@ var EditorAdapter = (function () {
             ctx.fillRect(originX + column * columnWidth, originY + line * lineHeight, 1, lineHeight);
           }
         }
+      }
+      const tabWidth = ctx.measureText(' ').width * settings.tabSize;
+      function advance(before) {
+        let x = 0;
+        const chunks = before.split('\t');
+        for (let i=0;i<chunks.length;i++) {
+          if (i && tabWidth) x = (Math.floor((x + .001) / tabWidth) + 1) * tabWidth;
+          x += ctx.measureText(chunks[i]).width;
+        }
+        return x;
+      }
+      const visibleRows = new Set();
+      for (const issue of diagnostics) {
+        const row = lineAt(issue.from), top = originY + row * lineHeight;
+        if (top+lineHeight < 0 || top > height) continue;
+        const start = originX + advance(text.slice(rows[row],issue.from));
+        const end = Math.max(start + 4,originX + advance(text.slice(rows[row],
+          Math.min(issue.to,(rows[row+1] ?? (text.length+1))-1))));
+        const color = issue.severity === 'warning' ? '#bd7000' : '#dc434b';
+        if (start < width && end >= 0) {
+          const y = top + lineHeight - 2;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          const first = Math.max(0,start);
+          ctx.moveTo(first,y);
+          for (let x=first+2, up=true;x<=Math.min(end+2,width);x+=2,up=!up) ctx.lineTo(x,y+(up?-1:1));
+          ctx.stroke();
+        }
+        if (!settings.lineNumbers || visibleRows.has(row)) continue;
+        visibleRows.add(row);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pro-diagnostic-dot ' + issue.severity;
+        button.style.top = top + (lineHeight - 12) / 2 + 'px';
+        button.title = issue.message;
+        button.setAttribute('aria-label',issue.message);
+        button.onclick = () => announce?.(issue,button);
+        gutter.append(button);
       }
       if (!settings.matchBrackets || input.selectionStart !== input.selectionEnd) return;
       const braces = '()[]{}';
@@ -298,6 +341,7 @@ var EditorAdapter = (function () {
       },
       setLanguage: ext => { language = ext; draw = true; paint(); },
       setTheme: () => {},
+      setDiagnostics: (issues, show) => { diagnostics = settings.diagnostics ? issues : []; announce = show; paint(); },
       markIssue: offset => { issue = offset; paint(); },
       setReadOnly: value => { readonly = input.readOnly = value; },
       configure: update,

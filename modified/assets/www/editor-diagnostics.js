@@ -4,6 +4,105 @@ var EditorDiagnostics = (function () {
 
   var limit = 128 * 1024;
   var syntaxExt = /^(?:py|pyw|python)$/;
+  var analyzerLoading;
+
+  function analyzer() {
+    if (window.SourceSyntax) return Promise.resolve(window.SourceSyntax);
+    if (!analyzerLoading) analyzerLoading = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'ide-engine/source-syntax.js';
+      script.onload = function () { script.remove(); resolve(window.SourceSyntax); };
+      script.onerror = function () { script.remove(); reject(new Error('离线语法检查器不可用')); };
+      document.head.append(script);
+    }).catch(function (error) { analyzerLoading = null; throw error; });
+    return analyzerLoading;
+  }
+
+  async function checkJava(filename, source) {
+    var syntax = await analyzer();
+    var layout = syntax.javaInfo(source,filename);
+    if (layout.diagnostics.length) {
+      var issue = span(source,layout.diagnostics[0]);
+      throw Object.assign(new Error(issue.message),{issue:issue});
+    }
+    return layout;
+  }
+
+  function span(source, issue) {
+    var from = issue.from;
+    var line = 1, start = 0, end = source.indexOf('\n');
+    if (Number.isInteger(from)) {
+      from = Math.max(0, Math.min(source.length,from));
+      while (end !== -1 && end < from) { line++; start = end + 1; end = source.indexOf('\n',start); }
+    } else {
+      while (end !== -1 && line < issue.line) { line++; start = end + 1; end = source.indexOf('\n',start); }
+      end = end < 0 ? source.length : end;
+      var column = Math.max(0,(issue.column || 1) - 1);
+      if (issue.codePoints) column = Array.from(source.slice(start,end)).slice(0,column).join('').length;
+      from = Math.min(end,start+column);
+      if (from === end && end > start) from--;
+    }
+    var to = Math.max(from+1,Math.min(source.length,issue.to ?? from+1));
+    return Object.assign({},issue,{from:from,to:Math.min(to,source.length), line:line,column:from-start+1,
+      severity:issue.severity || 'error'});
+  }
+
+  function workspace(report, projectPaths) {
+    var records = new Map(), python, pythonRequest, idle, serial = 0, dead = false;
+    function stopPython() {
+      clearTimeout(idle);
+      if (python) python.close();
+      python = pythonRequest = null;
+    }
+    function clear(path) {
+      clearTimeout(records.get(path)?.timer);
+      records.delete(path);
+    }
+    function reset() {
+      for (var path of records.keys()) clear(path);
+      stopPython();
+    }
+    function schedule(file, exactPython) {
+      var path = file.path, source = file.text, epoch = file.epoch;
+      var old = records.get(path);
+      if (old && old.file === file && old.epoch === epoch && (!exactPython || old.exactPython)) return;
+      clear(path);
+      var current = {file:file,epoch:epoch,exactPython:exactPython,issues:[]};
+      records.set(path,current);
+      if (!source.trim() || source.length > limit) return;
+      var valid = function () { return !dead && records.get(path) === current && file.path === path && file.epoch === epoch; };
+      current.timer = setTimeout(async function () {
+        try {
+          var engine = await analyzer();
+          if (!valid()) return;
+          current.issues = engine.analyze(path,source,projectPaths()).map(function (issue) { return span(source,issue); });
+          report(path);
+          if (!exactPython || !syntaxExt.test(path.split('.').pop().toLowerCase()) || !PythonRun.supported('py')) return;
+          if (!python) python = PythonRun.syntaxSession(function (id, issue) {
+            if (!pythonRequest || pythonRequest.id !== id) return;
+            var finish = pythonRequest.finish;
+            pythonRequest = null;
+            finish(issue);
+          });
+          pythonRequest = {id:++serial,finish:function (issue) {
+            if (!valid()) return;
+            current.issues = issue ? [span(source,Object.assign({},issue,{codePoints:true,message:'SyntaxError: ' + issue.message}))] : [];
+            report(path);
+          }};
+          python.check(serial,source);
+          clearTimeout(idle);
+          idle = setTimeout(stopPython,45000);
+        } catch (_) { /* Editor and runner remain usable if the local parser cannot load. */ }
+      },450);
+    }
+    return {schedule:schedule,clear:clear,reset:reset,
+      items:function (path) {
+        var entry = records.get(path);
+        return entry && entry.epoch === entry.file.epoch ? entry.issues : [];
+      },
+      paths:function () { return records.keys(); },
+      destroy:function () { dead=true; reset(); }};
+  }
 
   function position(text, source) {
     var coordinate = /\bline\s+(\d+)\s*(?:at\s+)?column\s+(\d+)/i.exec(text);
@@ -107,18 +206,25 @@ var EditorDiagnostics = (function () {
     return { schedule: schedule, pause: pause };
   }
 
-  function compilerIssue(text, filenames) {
-    if (typeof text !== 'string') return null;
+  function compilerIssues(text, filenames) {
+    if (typeof text !== 'string') return [];
     var rows = text.split('\n');
+    var issues = [];
     for (var i = 0; i < rows.length; i++) {
-      var m = /^(.+?):(\d+)(?::(\d+))?:\s*(?:fatal\s+)?error\s*:\s*(.+)/i.exec(rows[i]) ||
-        /^(.+?)\((\d+)(?:,(\d+))?\):\s*error\s+(.+)/i.exec(rows[i]);
+      var m = /^(.+?):(\d+)(?::(\d+))?:\s*(?:fatal\s+)?(error|warning)\s*:\s*(.+)/i.exec(rows[i]) ||
+        /^(.+?)\((\d+)(?:,(\d+))?\):\s*(error|warning)\s+(.+)/i.exec(rows[i]);
       if (m && filenames.indexOf(m[1].replace(/\\/g, '/').replace(/^\.\//, '')) !== -1) {
         var caret = rows[i + 2] && /^\s*\^/.exec(rows[i + 2]);
-        return { line: +m[2], column: m[3] ? +m[3] : caret ? caret[0].length : null, message: m[4] };
+        issues.push({line:+m[2],column:m[3] ? +m[3] : caret ? caret[0].length : null,
+          message:m[5],severity:m[4].toLowerCase()});
+        if (issues.length >= 24) break;
       }
     }
-    return null;
+    return issues;
+  }
+
+  function compilerIssue(text, filenames) {
+    return compilerIssues(text,filenames).find(function (issue) { return issue.severity === 'error'; }) || null;
   }
 
   function runtimeIssue(text, filename) {
@@ -136,5 +242,6 @@ var EditorDiagnostics = (function () {
     return m ? { line: +m[1], column: +m[2] || 1, message: text.trim().split('\n')[0] } : null;
   }
 
-  return { attach: attach, validationIssue: validationIssue, compilerIssue: compilerIssue, runtimeIssue: runtimeIssue };
+  return {attach:attach,analyzer:analyzer,checkJava:checkJava,workspace:workspace,span:span,validationIssue:validationIssue,
+    compilerIssue:compilerIssue,compilerIssues:compilerIssues,runtimeIssue:runtimeIssue};
 })();

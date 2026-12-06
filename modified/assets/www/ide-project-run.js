@@ -5,6 +5,13 @@ var IDEProjectRun = (function () {
   const isPython = ext => /^(py|pyw|python)$/.test(ext);
   const isWeb = ext => /^(html?|xhtml)$/.test(ext);
   const isModule = ext => /^(js|mjs|javascript)$/.test(ext);
+  function parameters(config) {
+    const args = Array.isArray(config.args) ? config.args : [];
+    if (args.length > 32 || args.some(value => typeof value !== 'string' || value.length > 512)) {
+      throw new Error('最多使用 32 个运行参数，每个参数不超过 512 字符。');
+    }
+    return args;
+  }
   const codes = {
     js: /^(js|mjs|cjs|javascript)$/, mjs: /^(js|mjs|cjs|javascript)$/, cjs: /^(js|mjs|cjs|javascript)$/,
     java: /^java$/, c: /^(c|cpp|cc|cxx|h|hpp|hxx)$/, cpp: /^(c|cpp|cc|cxx|h|hpp|hxx)$/,
@@ -21,36 +28,53 @@ var IDEProjectRun = (function () {
       path, file.eol && file.eol !== '\n' ? file.text.replace(/\n/g, file.eol) : file.text
     ]));
     const text = path => live.has(path) ? Promise.resolve(live.get(path)) : Projects.request('read', id, path);
-    if (config.mode !== 'file' && ext === 'java') {
-      const javaFiles = nodes.filter(node => !node.directory && /\.java$/i.test(node.path) &&
+    if (ext === 'java') {
+      const args = parameters(config);
+      const singleFile = config.mode === 'file';
+      const syntax = await EditorDiagnostics.analyzer();
+      const javaFiles = nodes.filter(node => (!singleFile || node.path === entry) && !node.directory && /\.java$/i.test(node.path) &&
         !/(?:^|\/)\.[^/]+|(?:key|secret|credential|signing)/i.test(node.path));
       if (!javaFiles.some(node => node.path === entry) || javaFiles.length > 64) throw new Error('Java 工程发送范围无效或超过 64 个文件。');
-      const source = await text(entry);
-      const payload = RunFormats.payload('java', source, RunIO.stdin(config.stdin || ''));
-      const entryName = payload.codes ? payload.codes[0].file : 'prog.java';
-      const destinations = new Set([entryName, 'prog.java']);
-      const names = [[entryName,entry]];
-      const files = payload.codes || [];
+      const encoder = new TextEncoder();
+      const units = [], issues = [], allTypes = new Map();
       let size = 0;
       for (const node of javaFiles) {
         if (!IDEState.validPath(node.path)) throw new Error('Java 文件路径无效。');
-        const code = node.path === entry ? source : await text(node.path);
+        const code = await text(node.path);
         if (/-----BEGIN [\w ]*PRIVATE KEY-----|(?:api[_-]?key|secret|token|password)\s*[:=]\s*['"][^'"\n]{8,}/i.test(code)) {
           throw new Error('发送范围疑似含有密钥。');
         }
-        size += new TextEncoder().encode(code).length;
+        size += encoder.encode(code).length;
         if (size > 512 * 1024) throw new Error('Java 工程在线运行源码最大为 512 KiB。');
-        if (node.path === entry) continue;
-        const tokens = code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"/g, ' ');
-        const pkg = /\bpackage\s+([\w$]+(?:\s*\.\s*[\w$]+)*)\s*;/.exec(tokens);
-        const dest = (pkg ? pkg[1].replace(/\s/g,'').replace(/\./g,'/') + '/' : '') + Projects.basename(node.path);
+        const parsed = syntax.javaInfo(code,node.path);
+        const add = issue => issues.push({...EditorDiagnostics.span(code,issue),path:node.path});
+        for (const issue of parsed.diagnostics) add(issue);
+        for (const type of parsed.entries) {
+          const name = parsed.packageName + '.' + type.name;
+          const existing = allTypes.get(name);
+          if (existing && existing !== node.path) add({...type,message:'顶级类型 ' + type.name + ' 已声明于 ' + existing});
+          if (!existing) allTypes.set(name,node.path);
+        }
+        units.push({path:node.path,code,parsed});
+      }
+      if (issues.length) throw Object.assign(new Error('Java 本地检查发现问题'),{issues});
+      const main = units.find(unit => unit.path === entry);
+      const payload = RunFormats.payload('java',main.code,RunIO.stdin(config.stdin || ''),main.parsed,args);
+      const entryName = payload.codes?.[0].file || 'prog.java';
+      const destinations = new Set([entryName,'prog.java']);
+      const names = [[entryName,entry]];
+      const files = payload.codes || [];
+      for (const unit of units) {
+        if (unit === main) continue;
+        const pkg = unit.parsed.packageName;
+        const dest = (pkg ? pkg.replace(/\./g,'/')+'/' : '') + Projects.basename(unit.path);
         if (destinations.has(dest)) throw new Error('Java 包路径冲突：' + dest);
         destinations.add(dest);
-        names.push([dest,node.path]);
-        files.push({file:dest,code});
+        names.push([dest,unit.path]);
+        files.push({file:dest,code:unit.code});
       }
       payload.codes = files;
-      return {kind:'remote-java', ext:'java', names, source, payload};
+      return {kind:'remote-java',ext:'java',names,source:main.code,payload,singleFile,argCount:args.length};
     }
     if (config.mode !== 'file' && isModule(ext)) {
       const nodesForJS = nodes.filter(node => !node.directory && isModule(extByPath(node.path)));
@@ -84,10 +108,7 @@ var IDEProjectRun = (function () {
     if (cwd && (!IDEState.validPath(cwd) || !nodes.some(node => node.path === cwd && node.directory))) {
       throw new Error('工作目录已不存在于当前工程。');
     }
-    const args = Array.isArray(config.args) ? config.args : [];
-    if (args.length > 32 || args.some(value => typeof value !== 'string' || value.length > 512)) {
-      throw new Error('最多使用 32 个运行参数，每个参数不超过 512 字符。');
-    }
+    const args = parameters(config);
     const included = nodes.filter(node => !node.directory && IDEState.validPath(node.path) &&
       (!compiler || codes[ext].test(extByPath(node.path))) &&
       !/(?:^|\/)(?:\.git|__pycache__)(?:\/|$)|\.pyc$/i.test(node.path));

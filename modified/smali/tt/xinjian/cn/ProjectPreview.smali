@@ -783,7 +783,7 @@
 
     move-result-object p1
 
-    const-string v1, "\n"
+    const-string v1, "\uff08HTTP 404\uff09\n"
 
     invoke-virtual {p1, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
